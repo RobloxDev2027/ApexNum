@@ -5819,7 +5819,11 @@ ApexNum.Fast = {
 	add = function(a: Value, b: Value): Value
 		local am = a.Mag
 		local bm = b.Mag
-		if not isNan(am) and not isNan(bm) and am ~= HUGE and bm ~= HUGE and #a.Layer == 0 and #b.Layer == 0 and #a.Rank == 0 and #b.Rank == 0 then
+		if am < HUGE and bm < HUGE and a.Layer == EMPTY_COORD and b.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD and b.Rank == EMPTY_COORD then
+			if a.Flags == 0 and b.Flags == 0 then
+				local raw = (am * a.Sign) + (bm * b.Sign)
+				if abs(raw) < HUGE then return fromNumber(raw) end
+			end
 			local an = if a.Sign == 0 then 0 else (if band(a.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / am else am) * a.Sign
 			local bn = if b.Sign == 0 then 0 else (if band(b.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / bm else bm) * b.Sign
 			local sum = an + bn
@@ -5843,7 +5847,11 @@ ApexNum.Fast = {
 	sub = function(a: Value, b: Value): Value
 		local am = a.Mag
 		local bm = b.Mag
-		if not isNan(am) and not isNan(bm) and am ~= HUGE and bm ~= HUGE and #a.Layer == 0 and #b.Layer == 0 and #a.Rank == 0 and #b.Rank == 0 then
+		if am < HUGE and bm < HUGE and a.Layer == EMPTY_COORD and b.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD and b.Rank == EMPTY_COORD then
+			if a.Flags == 0 and b.Flags == 0 then
+				local raw = (am * a.Sign) - (bm * b.Sign)
+				if abs(raw) < HUGE then return fromNumber(raw) end
+			end
 			local an = if a.Sign == 0 then 0 else (if band(a.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / am else am) * a.Sign
 			local bn = if b.Sign == 0 then 0 else (if band(b.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / bm else bm) * b.Sign
 			local diff = an - bn
@@ -5867,7 +5875,11 @@ ApexNum.Fast = {
 	mul = function(a: Value, b: Value): Value
 		local am = a.Mag
 		local bm = b.Mag
-		if not isNan(am) and not isNan(bm) and am ~= HUGE and bm ~= HUGE and #a.Layer == 0 and #b.Layer == 0 and #a.Rank == 0 and #b.Rank == 0 then
+		if am < HUGE and bm < HUGE and a.Layer == EMPTY_COORD and b.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD and b.Rank == EMPTY_COORD then
+			if a.Flags == 0 and b.Flags == 0 then
+				local raw = (am * a.Sign) * (bm * b.Sign)
+				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
+			end
 			local an = if a.Sign == 0 then 0 else (if band(a.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / am else am) * a.Sign
 			local bn = if b.Sign == 0 then 0 else (if band(b.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / bm else bm) * b.Sign
 			local product = an * bn
@@ -5894,7 +5906,11 @@ ApexNum.Fast = {
 	div = function(a: Value, b: Value): Value
 		local am = a.Mag
 		local bm = b.Mag
-		if not isNan(am) and not isNan(bm) and am ~= HUGE and bm ~= HUGE and #a.Layer == 0 and #b.Layer == 0 and #a.Rank == 0 and #b.Rank == 0 then
+		if am < HUGE and bm < HUGE and a.Layer == EMPTY_COORD and b.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD and b.Rank == EMPTY_COORD then
+			if a.Flags == 0 and b.Flags == 0 then
+				local raw = (am * a.Sign) / (bm * b.Sign)
+				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
+			end
 			local an = if a.Sign == 0 then 0 else (if band(a.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / am else am) * a.Sign
 			local bn = if b.Sign == 0 then 0 else (if band(b.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / bm else bm) * b.Sign
 			local quotient = an / bn
@@ -7994,6 +8010,47 @@ do
 		assert(residue == 0, "Exact internal division normalization")
 		return encode(q), encode(remainder)
 	end
+	-- Integer Newton iteration on a decimal-scaled radicand. Truncation of
+	-- digits beyond the requested scale cannot alter the floor square root.
+	function Exact.sqrt(a: DecimalInput, places: number?): (string, boolean)
+		local sign, x, scale = parse(a)
+		assert(sign >= 0, "Exact square root of negative value")
+		local p = if places == nil then 34 else places
+		assert(type(p) == "number" and p >= 0 and p < LIMIT and p == math.floor(p), "Invalid exact root precision")
+		if sign == 0 then return "0", true end
+		local shift = 2 * p - scale
+		local lost = false
+		if shift >= 0 then
+			guard(#x + shift)
+			x ..= string.rep("0", shift)
+		else
+			local keep = #x + shift
+			if keep <= 0 then return "0", false end
+			lost = string.find(x, "[1-9]", keep + 1) ~= nil
+			x = string.sub(x, 1, keep)
+		end
+		local root: string
+		if #x <= 14 then
+			local n = tonumber(x) :: number
+			local q = math.floor(math.sqrt(n))
+			while (q + 1) * (q + 1) <= n do q += 1 end
+			while q * q > n do q -= 1 end
+			root = string.format("%.0f", q)
+		else
+			local g = "1" .. string.rep("0", math.ceil(#x / 2))
+			local steps = 0
+			while true do
+				steps += 1
+				assert(steps <= 64, "Exact square root work limit exceeded")
+				local quotient = divide(x, g)
+				local half = divSmall(limbs(add(g, quotient)), 2)
+				local nextRoot = encode(half)
+				if compare(nextRoot, g) >= 0 then root = g; break end
+				g = nextRoot
+			end
+		end
+		return render(1, root, p), not lost and mul(root, root) == x
+	end
 	function Exact.new(value: DecimalInput): string return render(parse(value)) end
 	function Exact.add(a: DecimalInput, b: DecimalInput): string return signedAdd(a, b, false) end
 	function Exact.sub(a: DecimalInput, b: DecimalInput): string return signedAdd(a, b, true) end
@@ -8128,6 +8185,21 @@ do
 		assert(r == "0", "Internal nonintegral quotient")
 		return q
 	end
+	function Exact.gcd(a: DecimalInput, b: DecimalInput): string
+		local _, x, xs = parse(a)
+		local _, y, ys = parse(b)
+		assert(xs == 0 and ys == 0, "Exact GCD requires integers")
+		return gcd(x, y)
+	end
+	function Exact.lcm(a: DecimalInput, b: DecimalInput): string
+		local _, x, xs = parse(a)
+		local _, y, ys = parse(b)
+		assert(xs == 0 and ys == 0, "Exact LCM requires integers")
+		if x == "0" or y == "0" then return "0" end
+		local result = mul(intQuotient(x, gcd(x, y)), y)
+		guard(#result)
+		return result
+	end
 	local function fraction(n: string, d: string, sign: number): Fraction
 		assert(d ~= "0", "Rational division by zero")
 		if n == "0" then d = "1" else
@@ -8212,22 +8284,39 @@ end
 -- Optional 16-byte payload for plain/one-layer AP2 values. No silent
 -- compression of recursive/hyper values; the standard engine remains unchanged.
 do
+	local function installCompact()
 	local Compact = {}
 	local MAGIC = 0x41504301
 	Compact.VERSION = 1
 	Compact.BYTES = 16
+	local function packFields(sign: number, mag: number, flags: number, layer: number): buffer
+		local out = buffer.create(16)
+		buffer.writef64(out, 0, mag)
+		buffer.writeu32(out, 8, MAGIC)
+		buffer.writei8(out, 12, sign)
+		buffer.writeu8(out, 13, flags)
+		buffer.writeu8(out, 14, layer)
+		return out
+	end
+	local function plain(input: buffer): number?
+		if typeof_(input) ~= "buffer" or buffer.len(input) ~= 16 then return nil end
+		if buffer.readu32(input, 8) ~= MAGIC or buffer.readu8(input, 15) ~= 0 or buffer.readu8(input, 13) ~= 0 or buffer.readu8(input, 14) ~= 0 then return nil end
+		local mag, sign = buffer.readf64(input, 0), buffer.readi8(input, 12)
+		if sign == 0 and mag == 0 then return 0 end
+		if (sign == -1 or sign == 1) and mag >= 1 and mag <= MAX_SAFE_INTEGER and (mag < EXP_LIMIT or mag == floor(mag)) then return sign * mag end
+		return nil
+	end
 	function Compact.pack(input: Input): (buffer?, string?)
+		if type(input) == "number" then
+			local m = abs(input)
+			if m >= 1 and m < EXP_LIMIT then return packFields(if input < 0 then -1 else 1, m, 0, 0), nil end
+			if input == 0 then return packFields(0, 0, 0, 0), nil end
+		end
 		local x = coerce(input)
 		if x.Rank ~= EMPTY_COORD or x.Count ~= EMPTY_COORD or x.Phase ~= 0 or (x.Layer ~= EMPTY_COORD and x.Layer ~= COORD_1) then return nil, "unsupported-hierarchy" end
 		local ok, reason = ApexNum.validate(x, true)
 		if not ok then return nil, reason end
-		local out = buffer.create(16)
-		buffer.writef64(out, 0, x.Mag)
-		buffer.writeu32(out, 8, MAGIC)
-		buffer.writei8(out, 12, x.Sign)
-		buffer.writeu8(out, 13, x.Flags)
-		buffer.writeu8(out, 14, if x.Layer == COORD_1 then 1 else 0)
-		return out, nil
+		return packFields(x.Sign, x.Mag, x.Flags, if x.Layer == COORD_1 then 1 else 0), nil
 	end
 	Compact.new = Compact.pack
 	function Compact.unpack(input: buffer): (Value?, string?)
@@ -8246,18 +8335,27 @@ do
 		local x = Compact.unpack(input)
 		return x ~= nil
 	end
-	local function operate(a: buffer, b: buffer, op: (Value, Value) -> Value): (buffer?, string?)
+	local function operate(a: buffer, b: buffer, op: (Value, Value) -> Value, kind: number): (buffer?, string?)
+		local na, nb = plain(a), plain(b)
+		if na ~= nil and nb ~= nil then
+			local raw = if kind == 1 then na + nb elseif kind == 2 then na - nb elseif kind == 3 then na * nb else na / nb
+			local m = abs(raw)
+			if m >= 1 and m < EXP_LIMIT then return packFields(if raw < 0 then -1 else 1, m, 0, 0), nil end
+			if raw == 0 then return packFields(0, 0, 0, 0), nil end
+		end
 		local x, ex = Compact.unpack(a)
 		if not x then return nil, ex end
 		local y, ey = Compact.unpack(b)
 		if not y then return nil, ey end
 		return Compact.pack(op(x, y))
 	end
-	function Compact.add(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.add) end
-	function Compact.sub(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.sub) end
-	function Compact.mul(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.mul) end
-	function Compact.div(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.div) end
+	function Compact.add(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.add, 1) end
+	function Compact.sub(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.sub, 2) end
+	function Compact.mul(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.mul, 3) end
+	function Compact.div(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.div, 4) end
 	function Compact.cmp(a: buffer, b: buffer): (number?, string?)
+		local na, nb = plain(a), plain(b)
+		if na ~= nil and nb ~= nil then return if na < nb then -1 elseif na > nb then 1 else 0, nil end
 		local x, ex = Compact.unpack(a)
 		if not x then return nil, ex end
 		local y, ey = Compact.unpack(b)
@@ -8265,6 +8363,8 @@ do
 		return ApexNum.Fast.cmp(x, y), nil
 	end
 	ApexNum.Compact = table.freeze(Compact)
+	end
+	installCompact()
 end
 
 return ApexNum
