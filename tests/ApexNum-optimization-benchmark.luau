@@ -29,6 +29,8 @@ local function Cases(Apex)
 		{"boxedHyperMulIdentity", 150000, function() return Apex.mul(hyper, unit) end},
 		{"boxedHyperDivIdentity", 150000, function() return Apex.div(hyper, unit) end},
 		{"parseIntoRepeatedDecimal", 150000, function() return Apex.fromStringInto(target, "12345.6789") end},
+		{"fastLayeredAddNumber", 150000, function() return Apex.Fast.addNumber(value, 2) end},
+		{"fastLayeredSubNumber", 150000, function() return Apex.Fast.subNumber(value, 2) end},
 		{"fastLayeredMulNumber", 150000, function() return Apex.Fast.mulNumber(value, 2) end},
 		{"fastLayeredDivNumber", 150000, function() return Apex.Fast.divNumber(value, 2) end},
 		{"nativeAdd", 150000, function() return Apex.add(native[12], native[23]) end},
@@ -61,5 +63,22 @@ for i, case in ipairs(old) do
 	table.sort(a)
 	table.sort(b)
 	print(string.format("BENCH %s old_ns=%.2f new_ns=%.2f change_pct=%.2f", name, a[4], b[4], (a[4]-b[4])/a[4]*100))
+end
+local E = New.Exact
+local big = E.new("1e1000")
+local bigger = E.add(big, 1)
+local exactCases = {
+	{"exactAdd1000Digits", 3000, function() return E.add(big, 1) end},
+	{"exactSub1000Digits", 3000, function() return E.sub(bigger, big) end},
+	{"exactMul40Digits", 15000, function() return E.mul("1234567890123456789012345678901234567890","9876543210987654321098765432109876543210") end},
+	{"exactDiv80Places", 15000, function() return E.div("1", "3", 80) end}
+}
+for _, case in ipairs(exactCases) do
+	local name, count, fn = table.unpack(case)
+	local samples = {}
+	for _ = 1, 500 do Sink = fn() end
+	for i = 1, 5 do samples[i] = Measure(fn,count) end
+	table.sort(samples)
+	print(string.format("EXACT BENCH %s median_ns=%.2f",name,samples[3]))
 end
 assert(Sink ~= nil)
