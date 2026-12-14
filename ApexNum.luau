@@ -2154,8 +2154,8 @@ function ApexNum.ln(value: Input): Value
 	if x.Sign < 0 or isNan(x.Mag) then return makeNaN() end
 	if x.Sign == 0 then return makeInfinity(-1) end
 	if #x.Layer == 0 and #x.Rank == 0 then
-		local n = if isReciprocalTrusted(x) then 1 / x.Mag else x.Mag
-		return withApproxFrom1(fromNumber(math.log(n)),x)
+		local n = math.log(x.Mag)
+		return withApproxFrom1(fromNumber(if isReciprocalTrusted(x) then -n else n),x)
 	end
 	return mulTrusted(log10AbsTrusted(x), VALUE_LN10)
 end
@@ -3434,8 +3434,8 @@ function ApexNum.log2(value: Input): Value
 	if x.Sign < 0 or isNan(x.Mag) then return makeNaN() end
 	if x.Sign == 0 then return makeInfinity(-1) end
 	if #x.Layer == 0 and #x.Rank == 0 then
-		local n = if isReciprocalTrusted(x) then 1 / x.Mag else x.Mag
-		return withApproxFrom1(fromNumber(math.log(n,2)),x)
+		local n = math.log(x.Mag,2)
+		return withApproxFrom1(fromNumber(if isReciprocalTrusted(x) then -n else n),x)
 	end
 	return mulTrusted(log10AbsTrusted(x), VALUE_LOG2_10)
 end
@@ -5957,6 +5957,10 @@ ApexNum.Fast = {
 	ln = function(a: Value): Value
 		if a.Sign < 0 or isNan(a.Mag) then return makeNaN() end
 		if a.Sign == 0 then return makeInfinity(-1) end
+		if a.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD then
+			local n = math.log(a.Mag)
+			return withApproxFrom1(fromNumber(if isReciprocalTrusted(a) then -n else n),a)
+		end
 		return mulTrusted(log10AbsTrusted(a), VALUE_LN10)
 	end,
 	cmp = function(a: Value, b: Value): number
