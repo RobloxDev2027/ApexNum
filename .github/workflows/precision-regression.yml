@@ -3,6 +3,10 @@ on:
   push:
     branches:
       - fix/v2.8.3-precision-rc1
+      - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 permissions:
   contents: read
