@@ -1,38 +1,473 @@
-# ApexNum v2.5.0 — TurboCore
+# ApexNum
 
-A large-number library for Roblox Luau, designed for incremental games and numerical magnitudes beyond native floating-point range.
+**Recursive large-number mathematics for Roblox and Luau.**
 
-## Installation
+![Version](https://img.shields.io/badge/version-2.5.0-blue)
+![Language](https://img.shields.io/badge/language-Luau-00A2FF)
+![Storage](https://img.shields.io/badge/storage-AP2-64748b)
+![Architecture](https://img.shields.io/badge/architecture-TurboCore-64748b)
 
-Create a ModuleScript named `ApexNum` in ReplicatedStorage and copy [ApexNum.luau](ApexNum.luau) into it.
+ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-```lua
-local ApexNum = require(game:GetService("ReplicatedStorage").ApexNum)
+**Current version:** 2.5.0 (TurboCore) · **API:** 4 · **Storage:** 2
 
-local a = ApexNum.fromString("1e1000")
-local b = ApexNum.new(2, 1000)
-local result = ApexNum.add(a, b)
+## Contents
 
-print(ApexNum.formatScientific(result, 4))
-
-local saved = ApexNum.toString(result)
-local restored = ApexNum.fromString(saved)
-```
+- [Features](#features)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Arithmetic and comparisons](#arithmetic-and-comparisons)
+- [Formatting](#formatting)
+- [Hyperoperations](#hyperoperations)
+- [Game integration](#game-integration)
+- [Performance-oriented usage](#performance-oriented-usage)
+- [Saving and leaderboards](#saving-and-leaderboards)
+- [Validation and diagnostics](#validation-and-diagnostics)
+- [API reference](#api-reference)
+- [Precision and limits](#precision-and-limits)
 
 ## Features
 
-- Recursive layer, hyperoperation rank and height coordinates with configurable guards.
-- Plain-table values, shared immutable coordinates and copy-on-write operations.
-- Native-number fast paths, trusted arithmetic paths and mutable destination operations.
-- Tetration, pentation, hexation and generalized arrow operations.
-- Display formatting, compiled formatters and batch mathematics.
-- AP2 structural serialization with run-length encoding of repeated coordinate limbs.
-- Leaderboard score projection and separate structural payload using `lbencode` and `lbdecode`.
+| Capability | Description |
+| --- | --- |
+| Extended numerical range | Work with values beyond approximately 1.79769e308. |
+| Recursive coordinates | Independently represent layers, hyperoperation ranks and heights using recursive coordinates. |
+| Advanced mathematics | Powers, roots, logarithms, tetration, pentation, hexation and generalized arrow operations. |
+| Optimized execution | Native-number paths, trusted value operations and reusable destinations. |
+| Plain-table representation | No required metatables or buffers; immutable coordinate arrays are shared across values. |
+| Formatting | Standard, scientific, engineering, suffix, alphabetic, metric, hyperoperation and other display styles. |
+| Structural serialization | AP2 preserves represented values, including recursive coordinates, with repeated-limb compression. |
+| Leaderboard integration | Integer score projection with a separate structurally lossless payload. |
+| Diagnostics | Validation, memory estimates, range information, self-checks and built-in benchmarks. |
+
+## Installation
+
+### Roblox Studio
+
+1. Open [ApexNum.luau](ApexNum.luau) and copy its raw source.
+2. Create a **ModuleScript** named `ApexNum` inside `ReplicatedStorage`.
+3. Paste the source into the ModuleScript.
+4. Require it from a Script or LocalScript.
+
+```lua
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ApexNum = require(ReplicatedStorage:WaitForChild("ApexNum"))
+
+print(ApexNum.VERSION)
+```
+
+No external modules are required. Keep authoritative economy calculations on the server; clients should display replicated values rather than determine their own rewards.
+
+## Quick start
+
+```lua
+local ApexNum = require(game:GetService("ReplicatedStorage"):WaitForChild("ApexNum"))
+
+local coins = ApexNum.fromString("1e1000")
+local reward = ApexNum.new(2, 1000)
+local total = ApexNum.add(coins, reward)
+
+print(ApexNum.formatScientific(total, 2))
+print(ApexNum.gt(total, coins))
+```
+
+The result represents approximately 3 × 10^1000.
+
+### Creating values
+
+```lua
+local zero = ApexNum.new()
+local small = ApexNum.fromNumber(250)
+local large = ApexNum.fromString("7.5e1000")
+local scientific = ApexNum.new(7.5, 1000)
+local negative = ApexNum.fromString("-2e500")
+local tiny = ApexNum.fromString("1e-1000")
+local copy = ApexNum.clone(large)
+```
+
+> Pass oversized values as strings or use the two-argument scientific constructor. Writing `1e1000` as a native Luau number overflows before ApexNum receives it.
+
+Most ordinary arithmetic functions accept a native number, a supported string or an ApexNum value. Reuse parsed values when the same large operands are used repeatedly.
+
+## Arithmetic and comparisons
+
+```lua
+local a = ApexNum.fromString("2e1000")
+local b = ApexNum.fromString("5e999")
+
+local sum = ApexNum.add(a, b)
+local difference = ApexNum.sub(a, b)
+local product = ApexNum.mul(a, b)
+local quotient = ApexNum.div(a, b)
+local power = ApexNum.pow(a, 2)
+local root = ApexNum.sqrt(a)
+local logarithm = ApexNum.log10(a)
+
+print(ApexNum.formatScientific(sum, 3))
+print(ApexNum.formatScientific(product, 3))
+print(ApexNum.formatScientific(logarithm, 3))
+```
+
+Use the comparison API rather than comparing table references or converting huge numbers back to native numbers.
+
+```lua
+local balance = ApexNum.fromString("5e500")
+local cost = ApexNum.fromString("2e500")
+
+if ApexNum.gte(balance, cost) then
+    balance = ApexNum.sub(balance, cost)
+end
+
+print(ApexNum.formatScientific(balance, 2))
+```
+
+| Function | Purpose |
+| --- | --- |
+| `cmp(a, b)` | Three-way comparison for ordered values. |
+| `eq(a, b)`, `neq(a, b)` | Numerical equality and inequality. |
+| `lt(a, b)`, `lte(a, b)` | Less than / less than or equal. |
+| `gt(a, b)`, `gte(a, b)` | Greater than / greater than or equal. |
+| `structuralEq(a, b)` | Compare represented fields, including flags and coordinates. |
+
+## Formatting
+
+Formatting is intended for interfaces and human-readable output. Use structural serialization for persistence.
+
+```lua
+local value = ApexNum.fromString("1.234567e18")
+
+print(ApexNum.format(value))
+print(ApexNum.format(value, 2, "standard"))
+print(ApexNum.format(value, 3, "scientific"))
+print(ApexNum.format(value, 3, "engineering"))
+print(ApexNum.format(value, 2, "alphabetic"))
+print(ApexNum.format(value, 2, "metric"))
+print(ApexNum.format(value, 2, "hybrid"))
+```
+
+The general signature is `format(value, places?, style?, maxChars?)`. Display budgets may trigger shorter fallback representations for very large values.
+
+| Styles | Intended use |
+| --- | --- |
+| `standard`, `compact`, `suffix` | Compact game counters and suffix notation. |
+| `scientific`, `engineering`, `exponent` | Exponential notation. |
+| `extended`, `hybrid`, `alphabetic`, `metric`, `words` | Alternative naming and progression styles. |
+| `comma`, `hud` | Readable counters and constrained interfaces. |
+| `layer`, `hyper`, `limb` | Layered or recursive magnitudes. |
+| `raw`, `exact` | Structural output rather than rounded display text. |
+
+Inspect the available styles with `ApexNum.listFormats()`.
+
+### Reusable UI formatter
+
+Compile a formatter once when the interface initializes, then reuse it whenever a value changes.
+
+```lua
+local formatCoins = ApexNum.compileFormatter({
+    Style = "standard",
+    Places = 2,
+    MaxChars = 12
+})
+
+local coins = ApexNum.fromString("3.2e1200")
+local label = script.Parent
+
+label.Text = formatCoins(coins)
+```
+
+The example assumes a LocalScript parented to a TextLabel. Update the label when the displayed balance changes, rather than formatting it on every frame.
+
+## Hyperoperations
+
+ApexNum supports magnitudes beyond ordinary scientific notation through layered and recursive coordinate representations.
+
+```lua
+local exponential = ApexNum.pow(10, 1000)
+local tetration = ApexNum.tetr(10, 4)
+local pentation = ApexNum.pent(10, 3)
+local hexation = ApexNum.hex(10, 3)
+
+local higher = ApexNum.arrow(10, 5, 3)
+local recursive = ApexNum.fromRecursiveLayer({10, 1000, 1}, 10)
+
+print(ApexNum.format(tetration, 2, "hyper"))
+print(ApexNum.format(pentation, 2, "hyper"))
+print(ApexNum.format(higher, 2, "hyper"))
+print(ApexNum.format(recursive, 2, "limb"))
+```
+
+| API | Operation |
+| --- | --- |
+| `pow(base, exponent)` | Exponentiation (one arrow). |
+| `tetr(base, height)` | Tetration (two arrows). |
+| `pent(base, height)` | Pentation (three arrows). |
+| `hex(base, height)` | Hexation (four arrows). |
+| `arrow(base, rank, right)` | Generalized arrow operation. |
+| `fromRecursiveLayer(limbs, magnitude?, sign?)` | Construct a recursive layer directly. |
+| `fromRecursiveHierarchy(rankLimbs, countLimbs, layerLimbs?, magnitude?, sign?)` | Construct a recursive hyperoperation hierarchy. |
+| `hyperNested(base, rank, height)`, `pentNested(base, height)` | Symbolic nested hyperoperation expressions. |
+
+Nested hyperoperation expressions are a distinct representation. Use the documented nested formatting interface rather than assuming that every ordinary arithmetic or persistence API accepts them.
+
+## Game integration
+
+### Upgrade purchases
+
+This example keeps currency and prices in ApexNum form throughout the transaction.
+
+```lua
+local balance = ApexNum.fromString("1e600")
+local upgradeCost = ApexNum.fromString("2e599")
+local production = ApexNum.fromString("5e590")
+
+local function buyUpgrade(): boolean
+    if ApexNum.lt(balance, upgradeCost) then
+        return false
+    end
+
+    balance = ApexNum.sub(balance, upgradeCost)
+    production = ApexNum.mul(production, 2)
+    upgradeCost = ApexNum.mul(upgradeCost, 1.15)
+
+    return true
+end
+
+if buyUpgrade() then
+    print("Balance:", ApexNum.format(balance))
+    print("Production:", ApexNum.format(production))
+    print("Next price:", ApexNum.format(upgradeCost))
+end
+```
+
+In a production game, validate requests and enforce purchase rules on the server. Never accept a client-supplied balance or price as authoritative.
+
+### Passive income
+
+```lua
+local balance = ApexNum.fromString("1e1000")
+local incomePerSecond = ApexNum.fromString("5e995")
+
+local function accrue(elapsed: number)
+    if elapsed <= 0 then
+        return
+    end
+
+    local reward = ApexNum.mul(incomePerSecond, elapsed)
+    balance = ApexNum.add(balance, reward)
+end
+
+accrue(1.5)
+print(ApexNum.format(balance))
+```
+
+Aggregate elapsed time and update at a suitable game interval. Tiny rewards relative to a very large balance may be rounded away; see [Precision and limits](#precision-and-limits).
+
+## Performance-oriented usage
+
+### Mutable destinations
+
+Use dedicated, mutable destination values when repeatedly updating the same number.
+
+```lua
+local balance = ApexNum.new("1e500")
+local reward = ApexNum.new("1e495")
+
+for _ = 1, 1000 do
+    balance = ApexNum.addInto(balance, balance, reward)
+end
+
+print(ApexNum.format(balance))
+```
+
+Retain the returned value. Native-number paths can avoid temporary result allocations, while some large-number fallback paths still allocate. Do not use frozen constants or shared values as mutable destinations.
+
+### Trusted operations
+
+```lua
+local a = ApexNum.new("2e500")
+local b = ApexNum.new("3e500")
+local result = ApexNum.Fast.add(a, b)
+
+print(ApexNum.formatScientific(result, 2))
+```
+
+The `Fast` interface is for trusted, already-constructed ApexNum values. Use ordinary public operations when accepting strings, external input or values that have not been validated.
+
+### Batch operations
+
+```lua
+local rewards = {
+    ApexNum.new("1e400"),
+    ApexNum.new("2e400"),
+    ApexNum.new("3e400")
+}
+
+local doubled = ApexNum.batchMul(rewards, 2)
+local total = ApexNum.sum(doubled)
+
+print(ApexNum.formatScientific(total, 2))
+```
+
+For frequently repeated batch work, consider `batchAddInto` and `batchMulInto` with reusable output arrays.
+
+## Saving and leaderboards
+
+### Structural serialization
+
+```lua
+local balance = ApexNum.fromString("2.5e10000")
+local encoded = ApexNum.toString(balance)
+local restored = ApexNum.fromString(encoded)
+
+assert(ApexNum.structuralEq(balance, restored))
+```
+
+The structural format is designed to preserve the represented number, including approximation flags. Simple native-range values may serialize as ordinary numeric text; extended values use the AP2 representation.
+
+Do not save rounded HUD output or the raw internal value table. Use a structural string or the documented leaderboard packet.
+
+### DataStore example
+
+Run this server-side example only in a published test experience with DataStore access configured. Use your own stable store name and player-specific keys.
+
+```lua
+local DataStoreService = game:GetService("DataStoreService")
+local store = DataStoreService:GetDataStore("ApexNumExample_v1")
+local key = "example-player"
+
+local function saveBalance(balance)
+    local encoded = ApexNum.toString(balance)
+    return pcall(function()
+        store:SetAsync(key, encoded)
+    end)
+end
+
+local function loadBalance()
+    local ok, encoded = pcall(function()
+        return store:GetAsync(key)
+    end)
+
+    if not ok then
+        return nil, encoded
+    end
+
+    if encoded == nil then
+        return ApexNum.new(0)
+    end
+
+    if type(encoded) ~= "string" then
+        return nil, "Invalid saved balance"
+    end
+
+    local balance = ApexNum.fromString(encoded)
+
+    if not ApexNum.isFinite(balance) or ApexNum.isNegative(balance) then
+        return nil, "Invalid saved balance"
+    end
+
+    return balance
+end
+```
+
+This is a minimal serialization example, not a complete persistence framework. Production systems need retry handling, session ownership, request budgets, conflict resolution and protection against overwriting data after a failed load.
+
+### OrderedDataStore leaderboards
+
+```lua
+local balance = ApexNum.fromString("1e100000")
+local score, payload = ApexNum.lbencode(balance)
+
+local valid, reason = ApexNum.lbvalidate(score, payload)
+assert(valid, reason)
+
+local restored = ApexNum.lbdecode(score, payload)
+assert(ApexNum.structuralEq(balance, restored))
+```
+
+| Output | Where to store it |
+| --- | --- |
+| `score` | OrderedDataStore, for approximate ranking. |
+| `payload` | Standard DataStore, for reconstruction of the represented value. |
+
+Scores are safe integers within the signed Luau safe-integer range. Distinct enormous values may share the same score; never use the score alone to reconstruct the original number. Separate DataStore writes are not atomic, so handle mismatches and partial failures.
+
+For a combined packet, use `lbpack(value)` and `lbunpack(packet)`. Chunked payload helpers are available for applications that explicitly manage large payload storage.
+
+## Validation and diagnostics
+
+```lua
+local value = ApexNum.new("1e1000")
+local valid, reason = ApexNum.validate(value, true)
+
+assert(valid, reason)
+
+print(ApexNum.isFinite(value))
+print(ApexNum.isApproximate(value))
+print(ApexNum.estimatedBytes(value))
+print(ApexNum.totalCoordinateLimbs(value))
+print(ApexNum.rangeInfo())
+
+local passed, failure = ApexNum.selfCheck()
+assert(passed, failure)
+```
+
+`estimatedBytes` is an estimate, not a measurement of actual Roblox heap consumption.
+
+### Benchmarking
+
+Run performance tests in an isolated Studio session rather than a live production server.
+
+```lua
+local report = ApexNum.benchmarkDetailed(10000, 5)
+
+for name, result in pairs(report) do
+    if type(result) == "table" and type(result.MedianNs) == "number" then
+        print(string.format("%s | %.2f ns/op", name, result.MedianNs))
+    end
+end
+```
+
+Compare timings under identical hardware, runtime and workload conditions. Native compilation, garbage collection and input complexity can affect results.
+
+## API reference
+
+The following table groups the main public functions. See [the source](ApexNum.luau) for complete signatures, constraints and additional helpers.
+
+| Category | Functions |
+| --- | --- |
+| Construction | `new`, `fromNumber`, `fromString`, `fromScientific`, `fromLayer`, `fromRecursiveLayer`, `fromLayerValue`, `fromRecursiveHierarchy`, `fromContinuousHierarchy`, `clone` |
+| Arithmetic | `add`, `sub`, `mul`, `div`, `pow`, `powInt`, `mulAdd`, `mod`, `rem`, `divmod`, `abs`, `neg`, `recip` |
+| Exponents and roots | `exp`, `exp2`, `expm1`, `pow10`, `log`, `log10`, `log2`, `ln`, `log1p`, `root`, `sqrt`, `cbrt`, `square`, `cube` |
+| Comparisons | `cmp`, `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `min`, `max`, `clamp` |
+| Rounding and integers | `floor`, `ceil`, `round`, `trunc`, `fract`, `isInteger`, `parity`, `isEven`, `isOdd`, `gcd`, `lcm` |
+| Advanced mathematics | `gamma`, `logGamma`, `factorial`, `binomial`, `permutation`, `hypot`, `lerp`, `inverseLerp` |
+| Hyperoperations | `tetr`, `pent`, `hex`, `arrow`, `hyper`, `hyperNested`, `pentNested`, `iteratedLog`, `iteratedExp`, `layerShift`, `layerUp`, `layerDown`, `rank`, `count`, `layer`, `hyperHeight`, `hyperPhase` |
+| Formatting | `format`, `formatWith`, `compileFormatter`, `formatStandard`, `formatScientific`, `formatEngineering`, `formatComma`, `formatLimb`, `formatNested`, `listFormats` |
+| Batch operations | `sum`, `product`, `mean`, `geometricMean`, `harmonicMean`, `batchAdd`, `batchMul`, `batchAddInto`, `batchMulInto` |
+| Mutation | `set`, `addInto`, `subInto`, `mulInto`, `divInto`, `mulAddInto`, `fromStringInto`, `fromNumberInto`, `addeq`, `subeq`, `muleq`, `diveq`, `poweq` |
+| Serialization | `toString`, `fromString`, `lbencode`, `lbdecode`, `lbpack`, `lbunpack`, `lbvalidate`, `lbencodeChunks`, `lbdecodeChunks` |
+| Validation | `isApexNum`, `isNaN`, `isFinite`, `isInfinity`, `isZero`, `isPositive`, `isNegative`, `isApproximate`, `validate`, `assertValid`, `structuralEq`, `freeze`, `isFrozen` |
+| Diagnostics | `inspect`, `stats`, `debug`, `estimatedBytes`, `rangeInfo`, `performanceInfo`, `getReleaseInfo`, `selfCheck`, `benchmark`, `benchmarkDetailed` |
+
+Constants: `ZERO`, `ONE`, `TEN`, `NaN`, `POSITIVE_INFINITY`, `NEGATIVE_INFINITY`. Treat these as immutable.
 
 ## Precision and limits
 
-Extreme representational range is not the same as arbitrary digit precision. Magnitude-based operations may be approximate. AP2 preserves the represented structure, not digits already lost through rounding. Leaderboard scores can collide; preserve the separate payload for structural recovery.
+ApexNum prioritizes representational range rather than arbitrary digit precision. It can represent magnitudes vastly larger than native numbers without materializing every decimal digit.
 
-## Version
+- Arithmetic involving very different magnitudes may discard smaller terms.
+- Hyperoperation results, particularly fractional heights and symbolic calculations, may be approximations.
+- Coordinate depth is configurable but subject to memory, parser and operation guards.
+- `toNumber` may overflow to infinity or underflow to zero. Keep large values in ApexNum form.
+- Structural serialization preserves the represented value, not mathematical digits already lost to approximation.
+- Leaderboard scores are lossy projections; use the payload for reconstruction.
 
-This repository imports the existing v2.5.0 TurboCore source unchanged. Future memory, CPU and arbitrary-precision improvements are not included in this import.
+Do not use ApexNum as an exact arbitrary-precision integer engine or for calculations that require every decimal digit to be preserved.
+
+## Support
+
+Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2027/ApexNum/issues). Include the ApexNum version, relevant input strings, expected behavior, actual output and a minimal reproduction.
+
+---
+
+**ApexNum · v2.5.0 TurboCore · RobloxDev2027**
