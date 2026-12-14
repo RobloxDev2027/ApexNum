@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.8.3 "TurboCore"
+    ApexNum v2.8.4 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,7 +76,7 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.8.3"
+ApexNum.VERSION = "2.8.4"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
@@ -85,14 +85,14 @@ ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "double-double"
-ApexNum.RELEASE_ID = "2026121314"
+ApexNum.RELEASE_ID = "2026121315"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
 ApexNum.PERFORMANCE_VERSION = 20
-ApexNum.MATH_CORRECTNESS_VERSION = 12
+ApexNum.MATH_CORRECTNESS_VERSION = 13
 ApexNum.VALIDATION_VERSION = 7
 
 local MIN_NORMAL = 2.2250738585072014e-308
@@ -1074,7 +1074,8 @@ local function fromScientific(mantissa: number, exponent: number): Value
 		local n = normalized * (10 ^ exponent)
 		if sign < 0 then n = -n end
 		if n ~= 0 and not isInf(n) and not isNan(n) then
-			return fromNumber(if abs(n) < 0.5 then n else snapSafeInteger(n))
+			-- Preserve legitimate fractional values instead of snapping near integers.
+			return fromNumber(n)
 		end
 	end
 
@@ -2264,10 +2265,16 @@ local function scaleLarge(x: Value,n: number,divide: boolean,reverse: boolean): 
 		if math.abs(inv) >= EXP_LIMIT then return nil end
 		delta = 1/inv
 	end
-	local e = if band(x.Flags,FLAG_RECIPROCAL) == 0 then x.Mag else -x.Mag
-	e = if not divide then e+delta elseif reverse then delta-e else e-delta
+	local exponent = if band(x.Flags,FLAG_RECIPROCAL) == 0 then x.Mag else -x.Mag
+	local a, b = exponent, delta
+	if divide then
+		if reverse then a, b = delta, -exponent else b = -delta end
+	end
+	local e = a + b
 	if math.abs(e) >= EXP_LIMIT or math.abs(e) <= 308 then return nil end
 	local flags = band(x.Flags,FLAG_APPROXIMATE)
+	local z = e - a
+	if (a - (e - z)) + (b - z) ~= 0 then flags = bor(flags, FLAG_APPROXIMATE) end
 	return makeRawTrusted(if n < 0 then -x.Sign else x.Sign,if e < 0 then bor(flags,FLAG_RECIPROCAL) else flags,math.abs(e),COORD_1)
 end
 
@@ -2295,8 +2302,11 @@ local function layerProduct(x: Value,y: Value,divide: boolean): Value?
 	elseif y.Layer ~= COORD_1 then return nil end
 	if band(x.Flags,FLAG_RECIPROCAL) ~= 0 then a = -a end
 	if band(y.Flags,FLAG_RECIPROCAL) ~= 0 then b = -b end
-	local e = if divide then a-b else a+b
+	if divide then b = -b end
+	local e = a + b
 	if math.abs(e) >= EXP_LIMIT then return nil end
+	local z = e - a
+	local rounded = (a - (e - z)) + (b - z) ~= 0
 	-- Mirror the reciprocal encoding of a sub-unit exponent without boxing it.
 	if e ~= 0 and math.abs(e) < 1 then
 		local inv = 1/e
@@ -2304,10 +2314,12 @@ local function layerProduct(x: Value,y: Value,divide: boolean): Value?
 		e = 1/inv
 	end
 	local flags = band(bor(x.Flags,y.Flags),FLAG_APPROXIMATE)
+	if rounded then flags = bor(flags, FLAG_APPROXIMATE) end
 	if math.abs(e) > 308 then
 		return makeRawTrusted(x.Sign*y.Sign,if e < 0 then bor(flags,FLAG_RECIPROCAL) else flags,math.abs(e),COORD_1)
 	end
-	return withApproxFrom2(applyResultSign(pow10NativeValue(e),x.Sign*y.Sign),x,y)
+	local out = withApproxFrom2(applyResultSign(pow10NativeValue(e),x.Sign*y.Sign),x,y)
+	return if rounded then withApprox(out) else out
 end
 
 local function addTrusted(x: Value, y: Value, negateY: boolean): Value
@@ -3505,6 +3517,20 @@ function ApexNum.lerp(a: Input, b: Input, alpha: Input): Value
 	local y = coerce(b)
 	if isNan(x.Mag) or isNan(y.Mag) then return makeNaN() end
 	if sameCore(x, y) then return cloneValue(x) end
+	-- Convex interpolation must not erase a small endpoint by subtracting
+	-- nearly equal large values. Use weights for opposite signs and the
+	-- nearer endpoint for same-sign inputs, including layered values.
+	local tn = toFiniteNumberOrNil(t)
+	if tn ~= nil and tn > 0 and tn < 1 and x.Mag < HUGE and y.Mag < HUGE then
+		local complement = withApproxFrom1(fromNumber(1 - tn), t)
+		if x.Sign ~= y.Sign then
+			if tn == 0.5 and sameAbsCore(x, y) then return makeZero() end
+			return addTrusted(mulTrusted(x, complement), mulTrusted(y, t), false)
+		end
+		if tn > 0.5 then
+			return addTrusted(y, mulTrusted(addTrusted(x, y, true), complement), false)
+		end
+	end
 	return addTrusted(x, mulTrusted(addTrusted(y, x, true), t), false)
 end
 
@@ -6331,8 +6357,55 @@ function ApexNum.sum(values: {Input}): Value
 	if typeof_(values) ~= "table" then return makeNaN() end
 	local fast = sumNative(values)
 	if fast then return fromNumber(fast) end
+
+	-- The fallback cancels represented equal-and-opposite terms before a
+	-- small addend can be discarded by a much larger intermediate result.
+	-- Only mixed-sign non-native reductions require sorting; the original
+	-- compensated native path and same-sign fallback remain unchanged.
+	local items: {Value} = tcreate(#values)
+	local positive, negative = false, false
+	for i = 1, #values do
+		local x = coerce(values[i])
+		if isNan(x.Mag) then return makeNaN() end
+		items[i] = x
+		if x.Sign > 0 then positive = true elseif x.Sign < 0 then negative = true end
+	end
 	local out = makeZero()
-	for i = 1, #values do out = addTrusted(out, coerce(values[i]), false) end
+	if not positive or not negative then
+		for i = 1, #items do out = addTrusted(out, items[i], false) end
+		return out
+	end
+	table.sort(items, function(a: Value, b: Value): boolean
+		if a.Sign == 0 then return false end
+		if b.Sign == 0 then return true end
+		return absCmp(a, b) > 0
+	end)
+	local i = 1
+	while i <= #items do
+		local first = items[i]
+		if first.Sign == 0 then break end
+		if first.Mag == HUGE then
+			-- Infinity is not cancellable, even with equal opposite sign.
+			out = addTrusted(out, first, false)
+			i += 1
+		else
+			local j = i + 1
+			local balance = first.Sign
+			local approximate = isApproximateTrusted(first)
+			while j <= #items and items[j].Sign ~= 0 and sameAbsCore(first, items[j]) do
+				balance += items[j].Sign
+				approximate = approximate or isApproximateTrusted(items[j])
+				j += 1
+			end
+			if balance ~= 0 then
+				local term = makeRawTrusted(if balance < 0 then -1 else 1, first.Flags, first.Mag, first.Layer, first.Rank, first.Count, first.Phase)
+				if approximate then term = withApprox(term) end
+				if abs(balance) > 1 then term = mulTrusted(term, fromNumber(abs(balance))) end
+				out = addTrusted(out, term, false)
+			end
+			i = j
+		end
+	end
 	return out
 end
 
@@ -6353,9 +6426,7 @@ function ApexNum.mean(values: {Input}): Value
 		if math.abs(total) >= 1 and math.abs(total) < EXP_LIMIT then return fromNumber(total / #values) end
 		return ApexNum.div(fromNumber(total), #values)
 	end
-	local out = makeZero()
-	for i = 1,#values do out = addTrusted(out,coerce(values[i]),false) end
-	return ApexNum.div(out,#values)
+	return ApexNum.div(ApexNum.sum(values), #values)
 end
 end
 
@@ -6718,6 +6789,11 @@ function ApexNum.selfCheck(): (boolean, string?)
 	ok, reason = check(ApexNum.toNumber(ApexNum.Fast.hex(ApexNum.new(2), ApexNum.new(2))) == 4, "fast-hex-small")
 	if not ok then return false, reason end
 	ok, reason = check(ApexNum.isApproximate(ApexNum.add("1e1000000", "1e1000000")), "layered-add-rounding-flag")
+	if not ok then return false, reason end
+	ok, reason = check(ApexNum.toNumber(ApexNum.sum({"1e1000", 1, "-1e1000"})) == 1, "layered-sum-cancellation")
+	if not ok then return false, reason end
+	local fractional = ApexNum.new(1.0000000000000002, 1)
+	ok, reason = check(ApexNum.toNumber(fractional) > 10, "scientific-no-integer-snapping")
 	if not ok then return false, reason end
 	local t05 = ApexNum.tetr(10, 0.5)
 	ok, reason = check(abs(ApexNum.toNumber(t05) - math.sqrt(10)) < 1e-12, "decimal-tetr-half")
@@ -7164,7 +7240,7 @@ do
 				remaining = math.floor(remaining/2)
 				if remaining == 0 then return fromNumber(if exponent < 0 then 1/result else result) end
 				factor *= factor
-				if factor > MAX_SAFE_INTEGER then break end
+				if math.abs(factor) > MAX_SAFE_INTEGER then break end
 			end
 		end
 		return ApexNum.pow(base,exponent)
