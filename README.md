@@ -2,7 +2,7 @@
 
 **Recursive large-number mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-3.0.0-blue)
+![Version](https://img.shields.io/badge/version-3.2.0-blue)
 ![Benchmark](https://img.shields.io/badge/v2.8.2_benchmark-569%2F569_passed-brightgreen)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Storage](https://img.shields.io/badge/storage-AP2-64748b)
@@ -10,11 +10,12 @@
 
 ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-**Current version:** 3.0.0 (PrecisionCore) · **API:** 5 · **Storage:** 2
+**Current version:** 3.2.0 (PrecisionCore) · **API:** 5 · **Storage:** 2
 
 ## Contents
 
 - [Speed verification](#speed-verification)
+- [v3.2.0 numerical correctness and optimization](#v320-numerical-correctness-and-optimization)
 - [v3.0.0 PrecisionCore](#v300-precisioncore)
 - [v2.9.0 exact arithmetic and stress testing](#v290-exact-arithmetic-and-stress-testing)
 - [v2.8.5 optimization and bug-fix update](#v285-optimization-and-bug-fix-update)
@@ -47,6 +48,54 @@ The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenario
 | Execution mode label | Native requested |
 
 See the [speed verification README](benchmarks/README.md) for methodology, latency results, limitations and reproduction instructions. The [benchmark harness](benchmarks/ApexNum-v2.8.2-Function-RTT.server.luau) and [complete CSV](benchmarks/results/v2.8.2-native-requested.csv) are included. These are reported measurements from a single Studio run, not independent certification or a guarantee of timing on other hardware.
+
+## v3.2.0 numerical correctness and optimization
+
+V3.2 retains AP2 storage version 2, API version 5, the layered/Fast/Exact/Rational/Compact interfaces and the standalone ModuleScript. Exact engine version 3 adds bounded native-integer fast paths, small-limb carry/borrow handling and faster integer string parsing. The native fast paths use conservatively bounded intermediates below binary64's exact-integer ceiling. No large decimal coefficient is converted to a single double.
+
+- Standard and Fast logarithms of boxed reciprocals now evaluate the stored magnitude directly; `Fast.ln` uses the same native logarithm as the standard path.
+- Native division and reciprocal canonicalize negative zero consistently with the existing AP2 zero representation. `0/0` remains NaN.
+- Harmonic and geometric mean fallbacks use compensated/cancellation-aware sums of reciprocals or logarithms instead of sequential accumulation.
+- Large cube-root exponent calculation uses division by three and sets approximation metadata when the exponent cannot be established as exact by the integer-divisibility test.
+- Sum/product native loops exit to the extended-range fallback upon overflow, and promoteMany enforces the existing one-million-coordinate parser-scale allocation guard even with the configurable coordinate limit disabled.
+- Compact decoding rejects noncanonical low layer magnitudes and oversized direct magnitudes.
+
+### New exact operations
+
+```lua
+local Apex = require(game.ReplicatedStorage.ApexNum)
+local Exact = Apex.Exact
+
+print(Exact.fromBinary64(0.1))
+-- 0.1000000000000000055511151231257827021181583404541015625
+print(Exact.new("0.1")) -- 0.1
+print(Exact.quantize("2.345", 2, "halfEven")) -- 2.34, false
+print(Exact.fma("0.1", "0.2", "0.3")) -- 0.32
+print(Exact.factorial(20)) -- 2432902008176640000
+```
+
+`fromBinary64(number)` explicitly converts the stored finite IEEE-754 value to its exact decimal expansion using the binary significand and exponent. It does not reconstruct digits lost before conversion; for intentional decimal inputs use strings. `quantize(value, places, mode?)` returns a canonical rounded string and exactness boolean (default half-even). `fma(a,b,c)` evaluates digit-exact multiplication and addition, within intermediate resource limits. `factorial(n)` uses an integer-limb kernel with a bounded nonnegative integer input and existing 10,000-digit output guard. Nonfinite inputs and exhausted exact arithmetic resource limits raise errors.
+
+### Numerical audit and performance
+
+[Paired V3.0 versus V3.2 native-codegen benchmark and correctness run](https://github.com/RobloxDev2027/ApexNum/actions/runs/49251010005).
+
+| Operation | V3.0 median | V3.2 median | Time reduction |
+| --- | ---: | ---: | ---: |
+| Exact add, 1000 digits + 1 | 34.261 µs | 9.687 µs | 71.73% |
+| Exact sub, 1000-digit cancellation | 36.411 µs | 30.619 µs | 15.91% |
+| Exact integer parse, 1000 digits | 11.047 µs | 8.407 µs | 23.90% |
+| Exact small integer add | 886.37 ns | 753.75 ns | 14.96% |
+| Exact small integer multiply | 1012.82 ns | 753.02 ns | 25.65% |
+| Fast native ln | 336.57 ns | 124.17 ns | 63.11% |
+| Harmonic mean, 64 boxed values | 21.661 µs | 12.147 µs | 43.92% |
+| Geometric mean, 64 boxed values | 19.980 µs | 12.950 µs | 35.19% |
+
+The new numerical audit adds 400,423 assertions, including independent binary64 and BigInt oracle fixtures, 100,000 integer property cases, carry/borrow, exact factorial, rounding, special values and buffer validation. Together with the existing million-case suite, 300,164 regression/property assertions, 1,976 BigInt/boundary checks and 90,500 PrecisionCore checks, the verified total is 1,793,063 checks and scenarios. The [full V3.2 speed harness](benchmarks/ApexNum-v3.2.0-Function-RTT.server.luau) covers 262 exports in 621 scenarios. [Full benchmark run](https://github.com/RobloxDev2027/ApexNum/actions/runs/49251082300).
+
+These are paired Luau 0.750 native-codegen Linux measurements, not Roblox Studio or matched competitor tests. Small changes in either direction remain; for example, small exact divmod and native summation measured slight slowdowns in this run. Exact arithmetic remains resource-bounded and does not implement general arbitrary-precision logarithms or fractional powers. The standard layer engine remains binary64-based.
+
+References: [Luau performance](https://luau.org/performance/), [Luau standard library](https://luau.org/library/), [Luau numeric model](https://luau.org/syntax/), [Roblox native code generation](https://create.roblox.com/docs/luau/native-code-gen).
 
 ## v3.0.0 PrecisionCore
 
@@ -668,4 +717,4 @@ Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2
 
 ---
 
-**ApexNum · v3.0.0 PrecisionCore · RobloxDev2027**
+**ApexNum · v3.2.0 PrecisionCore · RobloxDev2027**
