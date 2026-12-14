@@ -7,7 +7,7 @@ local function near(v, expected)
 	local n = A.toNumber(v)
 	return A.isFinite(v) and math.abs(n-expected) <= 1e-10 * math.max(1, math.abs(expected))
 end
-local function integer(n) return string.format("%.0f",n) end
+local function integer(n) return if n==0 then "0" else string.format("%.0f",n) end
 local function pick(i, functions)
 	return functions[i % #functions + 1]
 end
