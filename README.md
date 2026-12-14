@@ -2,19 +2,20 @@
 
 **Recursive large-number mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-2.8.2-blue)
-![Benchmark](https://img.shields.io/badge/benchmark-569%2F569_passed-brightgreen)
+![Version](https://img.shields.io/badge/version-2.8.3-blue)
+![Benchmark](https://img.shields.io/badge/v2.8.2_benchmark-569%2F569_passed-brightgreen)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Storage](https://img.shields.io/badge/storage-AP2-64748b)
 ![Architecture](https://img.shields.io/badge/architecture-TurboCore-64748b)
 
 ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-**Current version:** 2.8.2 (TurboCore) · **API:** 4 · **Storage:** 2
+**Current version:** 2.8.3 (TurboCore) · **API:** 4 · **Storage:** 2
 
 ## Contents
 
 - [Speed verification](#speed-verification)
+- [v2.8.3 precision update](#v283-precision-update)
 - [Features](#features)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -30,6 +31,8 @@ ApexNum is a standalone numerical library designed for incremental games, simula
 
 ## Speed verification
 
+The speed results below are historical v2.8.2 measurements; they have not been re-measured for v2.8.3.
+
 The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenarios**, **221/221 exported functions covered**, and **zero failed or uncovered scenarios**.
 
 | Metric | Measured result |
@@ -40,6 +43,15 @@ The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenario
 | Execution mode label | Native requested |
 
 See the [speed verification README](benchmarks/README.md) for methodology, latency results, limitations and reproduction instructions. The [benchmark harness](benchmarks/ApexNum-v2.8.2-Function-RTT.server.luau) and [complete CSV](benchmarks/results/v2.8.2-native-requested.csv) are included. These are reported measurements from a single Studio run, not independent certification or a guarantee of timing on other hardware.
+
+## v2.8.3 precision update
+
+- Small integer pentation and hexation are evaluated before symbolic compression. For example, `pent(2, 3) == 65536`, `hex(2, 2) == 4`, and `pent(3, 2) == 7625597484987`. The same corrections apply to native, parsed, generalized, nested and trusted Fast entry points.
+- Large one-layer additions now set the approximation flag when the logarithmic correction loses precision. This is a diagnostic improvement, not additional significant-digit storage.
+- Existing AP2 storage and API versions are unchanged. Native conversion still deliberately returns infinity for represented finite magnitudes beyond the native range.
+- Regression suite: [tests/ApexNum-precision-regression.luau](tests/ApexNum-precision-regression.luau). The [RC1 workflow](https://github.com/RobloxDev2027/ApexNum/actions/runs/49235634972) passed 60/60 checks in interpreted and native-codegen modes, including the built-in self-check. Studio-specific benchmarks have not been re-run.
+
+The representation still uses a single floating-point magnitude in each ordinary value. Exact decimal arithmetic, exact recovery of a unit added to `1e16` or larger, and a uniform relative-error guarantee at million-scale logarithmic exponents are not provided by this patch.
 
 ## Features
 
@@ -485,4 +497,4 @@ Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2
 
 ---
 
-**ApexNum · v2.8.2 TurboCore · RobloxDev2027**
+**ApexNum · v2.8.3 TurboCore · RobloxDev2027**
