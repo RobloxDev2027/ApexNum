@@ -2,7 +2,7 @@
 
 **Recursive large-number mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-2.9.0-blue)
+![Version](https://img.shields.io/badge/version-3.0.0-blue)
 ![Benchmark](https://img.shields.io/badge/v2.8.2_benchmark-569%2F569_passed-brightgreen)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Storage](https://img.shields.io/badge/storage-AP2-64748b)
@@ -10,11 +10,12 @@
 
 ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-**Current version:** 2.9.0 (TurboCore) · **API:** 4 · **Storage:** 2
+**Current version:** 3.0.0 (PrecisionCore) · **API:** 5 · **Storage:** 2
 
 ## Contents
 
 - [Speed verification](#speed-verification)
+- [v3.0.0 PrecisionCore](#v300-precisioncore)
 - [v2.9.0 exact arithmetic and stress testing](#v290-exact-arithmetic-and-stress-testing)
 - [v2.8.5 optimization and bug-fix update](#v285-optimization-and-bug-fix-update)
 - [v2.8.4 math correctness update](#v284-math-correctness-update)
@@ -46,6 +47,79 @@ The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenario
 | Execution mode label | Native requested |
 
 See the [speed verification README](benchmarks/README.md) for methodology, latency results, limitations and reproduction instructions. The [benchmark harness](benchmarks/ApexNum-v2.8.2-Function-RTT.server.luau) and [complete CSV](benchmarks/results/v2.8.2-native-requested.csv) are included. These are reported measurements from a single Studio run, not independent certification or a guarantee of timing on other hardware.
+
+## v3.0.0 PrecisionCore
+
+The existing layered table representation, Fast API, recursive coordinates, AP2 storage and LB2 leaderboards are retained. Version 3 adds distinct arithmetic interfaces to the same standalone module; ordinary ApexNum values are not silently converted between engines.
+
+### What's new
+
+| Interface | Purpose |
+| --- | --- |
+| Standard / Fast | Existing layered and recursive hyperoperations, plus direct trusted plain-number kernels |
+| Exact | Bounded digit-exact finite decimals, linear-time byte parsing, schoolbook/Karatsuba multiplication, normalized Knuth Algorithm D division |
+| Rational | Immutable normalized signed fractions with positive denominators; cross-cancelled multiplication and division |
+| Compact | Optional 16-byte buffer payload preserving a plain or one-layer ApexNum representation |
+
+Exact retains the 10,000-digit limit and resource guards. Karatsuba is selected at 48 limbs for sufficiently balanced operands; smaller or highly unbalanced operands retain schoolbook multiplication. This threshold is a measured candidate setting, not a universal crossover. The new parser avoids repeated scanning of long runs of trailing zeros. The normalized multi-limb divider works in base 10,000,000, keeping intermediate integer products within the exact binary64 range.
+
+### Exact and rational math
+
+```lua
+local Apex = require(game.ReplicatedStorage.ApexNum)
+local Exact = Apex.Exact
+local Rational = Apex.Rational
+
+print(Exact.sub(Exact.add("1e1000", 1), "1e1000")) -- 1
+print(Exact.add("0.1", "0.2")) -- 0.3
+local Quotient, IsExact = Exact.divRounded("1", "3", 40, "halfEven")
+local Root, RootIsExact = Exact.sqrt("2", 40)
+print(Quotient, IsExact)
+print(Root, RootIsExact)
+print(Exact.gcd("120", "84")) -- 12
+print(Exact.lcm("120", "84")) -- 840
+
+local Third = Rational.new("1/3")
+local Sixth = Rational.new("1/6")
+print(Rational.toString(Rational.add(Third, Sixth))) -- 1/2
+print(Rational.toString(Rational.mul(Third, 3))) -- 1/1
+```
+
+`Exact.div` retains its original truncation-toward-zero behavior. `Exact.divRounded` supports `towardZero`, `floor`, `ceil`, `halfUp` (ties away from zero) and `halfEven` (default). `Exact.sqrt` returns a decimal square root truncated to the requested places, along with an exactness boolean. `Exact.gcd` and `Exact.lcm` accept integers only. Resource guards apply to intermediate calculations, not just the displayed result.
+
+Rational accepts decimal strings, safe integer numbers and its own immutable fraction values. A single string such as `"2/6"` is normalized to `"1/3"`. Its API includes `new`, `add`, `sub`, `mul`, `div`, `cmp`, `eq`, `toString` and `toDecimal`. Store the canonical fraction string and reconstruct it using `Rational.new`; it is not an AP2 value. `toDecimal` uses the precision and rounding modes of `Exact.divRounded`. Arbitrary-precision logarithms, arbitrary-order roots and a general-purpose arbitrary-precision floating-point engine are not included.
+
+### Compact storage
+
+```lua
+local Compact = Apex.Compact
+local Coins = assert(Compact.new(1000))
+local Reward = assert(Compact.new(25))
+local Updated = assert(Compact.add(Coins, Reward))
+local Value = assert(Compact.unpack(Updated))
+print(Apex.format(Value))
+```
+
+Compact uses an f64 magnitude, a versioned 32-bit header, signed sign byte, flags byte, layer byte and reserved byte. This is 16 bytes of **payload**, not a measurement of total heap/object overhead. It preserves represented magnitude, sign and flags for plain and single-layer values. Recursive and hyperoperation values are explicitly rejected rather than silently compressed. The direct arithmetic lane handles ordinary finite unflagged scalar operands without boxing. Other supported cases use the standard trusted arithmetic kernels and return `nil, reason` if the result cannot fit the compact format. Buffers are mutable; use `Compact.isValid` when reading external data and AP2 strings for the existing durable save format. The header identifies the format, not cryptographic integrity.
+
+### Verification
+
+The [verified PrecisionCore correctness and paired performance run](https://github.com/RobloxDev2027/ApexNum/actions/runs/49248603868) passed the original million-case suite, 300,164 regression/property assertions, 1,976 independent BigInt/boundary checks and 90,500 new PrecisionCore checks (1,392,640 combined executions; no failures). The new wide-integer fixtures independently verify multiplication and division on operands up to thousands of digits, with additional scaled-root, rational, rounding and buffer tests.
+
+| Operation | v2.9.0 median | v3.0.0 median | Speed factor |
+| --- | ---: | ---: | ---: |
+| Exact add, 1000 digits | 3679.37 µs | 48.90 µs | 75.24× |
+| Exact sub, 1000 digits | 3691.56 µs | 51.06 µs | 72.30× |
+| Exact parse, 1000 digits | 35.17 µs | 16.71 µs | 2.10× |
+| Exact mul, 1000×980 digits | 335.68 µs | 245.18 µs | 1.37× |
+| Exact divmod, 600×300 digits | 4734.79 µs | 74.49 µs | 63.56× |
+| Exact div, 80 places | 5.19 µs | 4.03 µs | 1.29× |
+
+These are paired measurements on a Luau 0.750 native-codegen Linux runner, not Roblox Studio or independent competitor benchmarks. The standard arithmetic benchmarks remain broadly comparable to v2.9.0, with small variations in either direction. The [full v3 harness](benchmarks/ApexNum-v3.0.0-Function-RTT.server.luau) registers 611 scenarios for 258 exported functions, targeting 100,000 timed calls per ordinary scenario. [Full benchmark workflow](https://github.com/RobloxDev2027/ApexNum/actions/runs/49248709657).
+
+### Architectural references
+
+Independent implementations and documentation studied as architectural references (not vendored dependencies or copied source): [AlyaNum](https://github.com/evilbocchi/alyanum), [QuickNum](https://devforum.roblox.com/t/quicknum-fastest-big-number-library/3878728), [helloGMP](https://github.com/zenithhhhchannhhhh/helloGMP), and [AptInt](https://github.com/fosterchild1/AptInt). The exact kernels use standard integer algorithms; no claim is made that ApexNum is faster than these libraries without a matched cross-library benchmark.
 
 ## v2.9.0 exact arithmetic and stress testing
 
@@ -594,4 +668,4 @@ Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2
 
 ---
 
-**ApexNum · v2.9.0 TurboCore · RobloxDev2027**
+**ApexNum · v3.0.0 PrecisionCore · RobloxDev2027**
