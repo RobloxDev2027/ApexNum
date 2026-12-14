@@ -46,6 +46,10 @@ local function Cases(Apex)
 		{"exactMultiply1000x980", 100, function() return E.mul(denseA,denseB) end},
 		{"exactDivide600x300", 100, function() return E.divmod(divA,divB) end},
 		{"exactDiv80Places", 10000, function() return E.div(1,3,80) end},
+		{"fastNativeAdd", 150000, function() return Apex.Fast.add(native[12], native[23]) end},
+		{"fastNativeSub", 150000, function() return Apex.Fast.sub(native[23], native[12]) end},
+		{"fastNativeMul", 150000, function() return Apex.Fast.mul(native[12], native[23]) end},
+		{"fastNativeDiv", 150000, function() return Apex.Fast.div(native[24], native[12]) end},
 		{"nativeAdd", 150000, function() return Apex.add(native[12], native[23]) end},
 		{"nativeMul", 150000, function() return Apex.mul(native[12], native[23]) end}
 	}
@@ -98,6 +102,7 @@ local R,C = New.Rational, New.Compact
 local f,g=R.new("1/3"),R.new("2/7")
 local a,b=assert(C.new(123456)),assert(C.new(789))
 for _, case in ipairs({
+	{"exactSqrt34Places", 5000, function() return New.Exact.sqrt(2,34) end},
 	{"rationalAdd", 5000, function() return R.add(f,g) end},
 	{"rationalMul", 5000, function() return R.mul(f,g) end},
 	{"compactPack", 50000, function() return C.pack(123456) end},
