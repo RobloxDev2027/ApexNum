@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.8.5 "TurboCore"
+    ApexNum v2.9.0 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,7 +76,7 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.8.5"
+ApexNum.VERSION = "2.9.0"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
@@ -84,15 +84,15 @@ ApexNum.HIERARCHY_VERSION = 2
 ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
-ApexNum.REPRESENTATION = "double-double"
-ApexNum.RELEASE_ID = "2026121316"
+ApexNum.REPRESENTATION = "layered-f64"
+ApexNum.RELEASE_ID = "2026121317"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
-ApexNum.PERFORMANCE_VERSION = 21
-ApexNum.MATH_CORRECTNESS_VERSION = 14
+ApexNum.PERFORMANCE_VERSION = 22
+ApexNum.MATH_CORRECTNESS_VERSION = 15
 ApexNum.VALIDATION_VERSION = 7
 
 local MIN_NORMAL = 2.2250738585072014e-308
@@ -3174,6 +3174,8 @@ function ApexNum.mod(a: Input, b: Input): Value
 	local bx = coerce(b)
 	if isNan(ax.Mag) or isNan(bx.Mag) or bx.Sign == 0 then return makeNaN() end
 	if ax.Mag == HUGE then return makeNaN() end
+	if ax.Sign == 0 then return makeZero() end
+	if bx.Mag == HUGE then return if ax.Sign == bx.Sign then cloneValue(ax) else cloneValue(bx) end
 
 	if bx.Layer == COORD_1 or bx.Flags == FLAG_RECIPROCAL then
 		local gap = powerDifference(ax,bx)
@@ -5832,6 +5834,9 @@ ApexNum.Fast = {
 			local sum = an + n
 			if abs(sum) < HUGE then return withApproxFrom1(fromNumber(sum), a) end
 		end
+		if a.Layer == COORD_1 and a.Rank == EMPTY_COORD and am > 309 and am < EXP_LIMIT and band(a.Flags,FLAG_RECIPROCAL) == 0 and abs(n) >= 1e-15 and abs(n) < EXP_LIMIT then
+			return makeRawTrusted(a.Sign,bor(a.Flags,FLAG_APPROXIMATE),am,COORD_1)
+		end
 		return addTrusted(a, fromNumber(n), false)
 	end,
 	sub = function(a: Value, b: Value): Value
@@ -5852,6 +5857,9 @@ ApexNum.Fast = {
 			local an = if a.Sign == 0 then 0 else (if band(a.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / am else am) * a.Sign
 			local diff = an - n
 			if abs(diff) < HUGE then return withApproxFrom1(fromNumber(diff), a) end
+		end
+		if a.Layer == COORD_1 and a.Rank == EMPTY_COORD and am > 309 and am < EXP_LIMIT and band(a.Flags,FLAG_RECIPROCAL) == 0 and abs(n) >= 1e-15 and abs(n) < EXP_LIMIT then
+			return makeRawTrusted(a.Sign,bor(a.Flags,FLAG_APPROXIMATE),am,COORD_1)
 		end
 		return addTrusted(a, fromNumber(n), true)
 	end,
@@ -7659,5 +7667,280 @@ ApexNum.TEN = freezeConstant(fromNumber(10))
 ApexNum.NaN = freezeConstant(makeNaN())
 ApexNum.POSITIVE_INFINITY = freezeConstant(makeInfinity(1))
 ApexNum.NEGATIVE_INFINITY = freezeConstant(makeInfinity(-1))
+
+
+-- Exact finite decimals, isolated from the existing layered AP2 representation.
+do
+	local Exact = {}
+	type DecimalInput = string | number
+	type Digits = {number}
+	local BASE, WIDTH, LIMIT, WORK = 10000000, 7, 10000, 2000000
+	Exact.VERSION = 1
+	Exact.MAX_DIGITS = LIMIT
+	Exact.MAX_LIMB_PRODUCTS = WORK
+	local function strip(s: string): string
+		local i = string.find(s, "[1-9]")
+		return if i then string.sub(s, i) else "0"
+	end
+	local function guard(n: number)
+		assert(n <= LIMIT, "Exact digit limit exceeded")
+	end
+	local function parse(value: DecimalInput): (number, string, number)
+		local text: string
+		if type(value) == "number" then
+			assert(value == value and math.abs(value) <= 9007199254740991 and value == math.floor(value), "Exact numbers must be safe integers; use decimal strings")
+			text = string.format("%.0f", value)
+		else
+			assert(type(value) == "string", "Expected decimal string or safe integer")
+			text = value
+		end
+		assert(#text <= LIMIT + 32, "Exact input too long")
+		local mantissa, expText = string.match(text, "^(.+)[eE]([+-]?%d+)$")
+		local exponent = 0
+		if mantissa then
+			exponent = tonumber(expText) or math.huge
+			assert(math.abs(exponent) <= LIMIT, "Exact exponent limit exceeded")
+			text = mantissa
+		end
+		local signText, whole, fraction = string.match(text, "^([+-]?)(%d*)%.?(%d*)$")
+		assert(signText ~= nil and #whole + #fraction > 0, "Invalid exact decimal")
+		guard(#whole + #fraction)
+		local digits = strip(whole .. fraction)
+		if digits == "0" then return 0, "0", 0 end
+		local scale = #fraction - exponent
+		if scale < 0 then
+			guard(#digits - scale)
+			digits ..= string.rep("0", -scale)
+			scale = 0
+		end
+		local trailing = string.match(digits, "0+$")
+		if trailing and scale > 0 then
+			local count = math.min(#trailing, scale)
+			digits = string.sub(digits, 1, #digits - count)
+			scale -= count
+		end
+		guard(math.max(#digits, scale + 1))
+		return if signText == "-" then -1 else 1, digits, scale
+	end
+	local function render(sign: number, digits: string, scale: number): string
+		digits = strip(digits)
+		if digits == "0" then return "0" end
+		local trailing = string.match(digits, "0+$")
+		if trailing and scale > 0 then
+			local count = math.min(#trailing, scale)
+			digits = string.sub(digits, 1, #digits - count)
+			scale -= count
+		end
+		guard(math.max(#digits, scale + 1))
+		if scale > 0 then
+			local point = #digits - scale
+			if point <= 0 then digits = "0." .. string.rep("0", -point) .. digits
+			else digits = string.sub(digits, 1, point) .. "." .. string.sub(digits, point + 1) end
+		end
+		return if sign < 0 then "-" .. digits else digits
+	end
+	local function limbs(digits: string): Digits
+		local out = table.create(math.ceil(#digits / WIDTH))
+		for i = #digits, 1, -WIDTH do out[#out + 1] = tonumber(string.sub(digits, math.max(1, i - WIDTH + 1), i)) :: number end
+		return out
+	end
+	local function encode(a: Digits): string
+		local n = #a
+		while n > 1 and a[n] == 0 do n -= 1 end
+		local out = table.create(n)
+		out[1] = tostring(a[n] or 0)
+		for i = n - 1, 1, -1 do out[n - i + 1] = string.format("%07d", a[i]) end
+		return table.concat(out)
+	end
+	local function compare(a: string, b: string): number
+		if #a ~= #b then return if #a < #b then -1 else 1 end
+		return if a == b then 0 elseif a < b then -1 else 1
+	end
+	local function add(a: string, b: string): string
+		local x, y = limbs(a), limbs(b)
+		local size = math.max(#x, #y)
+		local result = table.create(size + 1)
+		local carry = 0
+		for i = 1, size do
+			local n = (x[i] or 0) + (y[i] or 0) + carry
+			carry = if n >= BASE then 1 else 0
+			result[i] = n - carry * BASE
+		end
+		if carry ~= 0 then result[size + 1] = carry end
+		return encode(result)
+	end
+	local function sub(a: string, b: string): string
+		local x, y = limbs(a), limbs(b)
+		local borrow = 0
+		for i = 1, #x do
+			local n = x[i] - (y[i] or 0) - borrow
+			borrow = if n < 0 then 1 else 0
+			x[i] = n + borrow * BASE
+		end
+		return encode(x)
+	end
+	local function mul(a: string, b: string): string
+		if a == "0" or b == "0" then return "0" end
+		if a == "1" then return b end
+		if b == "1" then return a end
+		guard(#a + #b - 1)
+		local x, y = limbs(a), limbs(b)
+		assert(#x * #y <= WORK, "Exact multiplication work limit exceeded")
+		local out = table.create(#x + #y, 0)
+		for i = 1, #x do
+			local carry = 0
+			for j = 1, #y do
+				local k = i + j - 1
+				local n = x[i] * y[j] + out[k] + carry
+				carry = math.floor(n / BASE)
+				out[k] = n - carry * BASE
+			end
+			out[i + #y] = carry
+		end
+		return encode(out)
+	end
+	local function align(a: string, x: number, b: string, y: number): (string, string, number)
+		local scale = math.max(x, y)
+		guard(math.max(#a + scale - x, #b + scale - y))
+		if x < scale then a ..= string.rep("0", scale - x) end
+		if y < scale then b ..= string.rep("0", scale - y) end
+		return a, b, scale
+	end
+	local function signedAdd(a: DecimalInput, b: DecimalInput, negate: boolean): string
+		local sa, x, xs = parse(a)
+		local sb, y, ys = parse(b)
+		if negate then sb = -sb end
+		if sa == 0 then return render(sb, y, ys) end
+		if sb == 0 then return render(sa, x, xs) end
+		local scale
+		x, y, scale = align(x, xs, y, ys)
+		if sa == sb then return render(sa, add(x, y), scale) end
+		local c = compare(x, y)
+		if c == 0 then return "0" end
+		return if c > 0 then render(sa, sub(x, y), scale) else render(sb, sub(y, x), scale)
+	end
+	-- Exact long division, with a faster single-limb divisor kernel.
+	local function divide(a: string, b: string): (string, string)
+		assert(b ~= "0", "Exact division by zero")
+		if b == "1" then return a, "0" end
+		if compare(a, b) < 0 then return "0", a end
+		if #b <= WIDTH then
+			local d = tonumber(b) :: number
+			local x = limbs(a)
+			local r = 0
+			for i = #x, 1, -1 do
+				local n = r * BASE + x[i]
+				local q = math.floor(n / d)
+				x[i] = q
+				r = n - q * d
+			end
+			return encode(x), tostring(r)
+		end
+		assert(#a * math.ceil(#b / WIDTH) <= WORK, "Exact division work limit exceeded")
+		local multiples = table.create(10)
+		multiples[1] = "0"
+		for i = 2, 10 do multiples[i] = add(multiples[i - 1], b) end
+		local out = table.create(#a)
+		local r = "0"
+		for i = 1, #a do
+			local digit = string.sub(a, i, i)
+			r = if r == "0" then digit else r .. digit
+			local lo, hi = 0, 9
+			while lo < hi do
+				local mid = math.floor((lo + hi + 1) / 2)
+				if compare(multiples[mid + 1], r) <= 0 then lo = mid else hi = mid - 1 end
+			end
+			out[i] = string.char(48 + lo)
+			if lo > 0 then r = sub(r, multiples[lo + 1]) end
+		end
+		return strip(table.concat(out)), r
+	end
+	function Exact.new(value: DecimalInput): string return render(parse(value)) end
+	function Exact.add(a: DecimalInput, b: DecimalInput): string return signedAdd(a, b, false) end
+	function Exact.sub(a: DecimalInput, b: DecimalInput): string return signedAdd(a, b, true) end
+	function Exact.neg(a: DecimalInput): string
+		local sign, digits, scale = parse(a)
+		return render(-sign, digits, scale)
+	end
+	function Exact.abs(a: DecimalInput): string
+		local _, digits, scale = parse(a)
+		return render(1, digits, scale)
+	end
+	function Exact.cmp(a: DecimalInput, b: DecimalInput): number
+		local sa, x, xs = parse(a)
+		local sb, y, ys = parse(b)
+		if sa ~= sb then return if sa < sb then -1 else 1 end
+		if sa == 0 then return 0 end
+		x, y = align(x, xs, y, ys)
+		return sa * compare(x, y)
+	end
+	function Exact.eq(a: DecimalInput, b: DecimalInput): boolean return Exact.cmp(a, b) == 0 end
+	function Exact.mul(a: DecimalInput, b: DecimalInput): string
+		local sa, x, xs = parse(a)
+		local sb, y, ys = parse(b)
+		if sa == 0 or sb == 0 then return "0" end
+		return render(sa * sb, mul(x, y), xs + ys)
+	end
+	-- Truncation toward zero, with an explicit exactness result.
+	function Exact.div(a: DecimalInput, b: DecimalInput, places: number?): (string, boolean)
+		local sa, x, xs = parse(a)
+		local sb, y, ys = parse(b)
+		assert(sb ~= 0, "Exact division by zero")
+		local p = if places == nil then 34 else places
+		assert(type(p) == "number" and p >= 0 and p < LIMIT and p == math.floor(p), "Invalid exact division precision")
+		if sa == 0 then return "0", true end
+		local shift = p + ys - xs
+		if shift >= 0 then guard(#x + shift); x ..= string.rep("0", shift)
+		else guard(#y - shift); y ..= string.rep("0", -shift) end
+		local q, r = divide(x, y)
+		return render(sa * sb, q, p), r == "0"
+	end
+	function Exact.divmod(a: DecimalInput, b: DecimalInput): (string, string)
+		local sa, x, xs = parse(a)
+		local sb, y, ys = parse(b)
+		assert(sb ~= 0, "Exact division by zero")
+		if sa == 0 then return "0", "0" end
+		local scale
+		x, y, scale = align(x, xs, y, ys)
+		local q, r = divide(x, y)
+		if sa ~= sb and r ~= "0" then q, r = add(q, "1"), sub(y, r) end
+		return render(sa * sb, q, 0), render(sb, r, scale)
+	end
+	function Exact.mod(a: DecimalInput, b: DecimalInput): string
+		local _, r = Exact.divmod(a, b)
+		return r
+	end
+	function Exact.rem(a: DecimalInput, b: DecimalInput): string
+		local sa, x, xs = parse(a)
+		local sb, y, ys = parse(b)
+		assert(sb ~= 0, "Exact division by zero")
+		if sa == 0 then return "0" end
+		local scale
+		x, y, scale = align(x, xs, y, ys)
+		local _, r = divide(x, y)
+		return render(sa, r, scale)
+	end
+	function Exact.pow(a: DecimalInput, exponent: number): string
+		assert(type(exponent) == "number" and exponent >= 0 and exponent <= 1000000 and exponent == math.floor(exponent), "Expected bounded nonnegative integer exponent")
+		local result, factor = "1", Exact.new(a)
+		while exponent > 0 do
+			if exponent % 2 == 1 then result = Exact.mul(result, factor) end
+			exponent = math.floor(exponent / 2)
+			if exponent > 0 then factor = Exact.mul(factor, factor) end
+		end
+		return result
+	end
+	function Exact.sum(values: {DecimalInput}): string
+		local result = "0"
+		for i = 1, #values do result = Exact.add(result, values[i]) end
+		return result
+	end
+	function Exact.product(values: {DecimalInput}): string
+		local result = "1"
+		for i = 1, #values do result = Exact.mul(result, values[i]) end
+		return result
+	end
+	ApexNum.Exact = table.freeze(Exact)
+end
 
 return ApexNum
