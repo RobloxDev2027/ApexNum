@@ -6456,7 +6456,11 @@ end
 
 function ApexNum.sum(values: {Input}): Value
 	if typeof_(values) ~= "table" then return makeNaN() end
-	if #values == 1 then return cloneValue(coerce(values[1])) end
+	if #values == 1 then
+		local item = values[1]
+		local x = coerce(item)
+		return if x == item then cloneValue(x) else x
+	end
 	local fast = sumNative(values)
 	if fast then return fromNumber(fast) end
 	return sumFallback(values)
@@ -6464,7 +6468,11 @@ end
 
 function ApexNum.product(values: {Input}): Value
 	if typeof_(values) ~= "table" then return makeNaN() end
-	if #values == 1 then return cloneValue(coerce(values[1])) end
+	if #values == 1 then
+		local item = values[1]
+		local x = coerce(item)
+		return if x == item then cloneValue(x) else x
+	end
 	local fast = productNative(values)
 	if fast then return fromNumber(fast) end
 	local out = cloneValue(coerce(values[1]))
@@ -6475,6 +6483,11 @@ end
 
 function ApexNum.mean(values: {Input}): Value
 	if typeof_(values) ~= "table" or #values == 0 then return makeNaN() end
+	if #values == 1 then
+		local item = values[1]
+		local x = coerce(item)
+		return if x == item then cloneValue(x) else x
+	end
 	local total = sumNative(values)
 	if total then
 		if math.abs(total) >= 1 and math.abs(total) < EXP_LIMIT then return fromNumber(total / #values) end
