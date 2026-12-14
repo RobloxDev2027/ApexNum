@@ -1,0 +1,570 @@
+Version,Mode,Function,Scenario,Median_ns,Min_ns,P95_batch_ns,Max_ns,Ops_per_second,Iterations_per_sample,Samples,Status
+2.8.2,Native requested,add,Number/Number,347.449,328.439,359.849,359.849,2878118,14839,9,PASS
+2.8.2,Native requested,add,Value/Value,495.816,470.437,571.624,571.624,2016876,11210,9,PASS
+2.8.2,Native requested,add,Value/Number,399.067,381.581,414.784,414.784,2505844,15544,9,PASS
+2.8.2,Native requested,add,Huge/Huge,778.076,742.505,807.593,807.593,1285221,4096,9,PASS
+2.8.2,Native requested,add,Recursive/Recursive,3874.006,3637.879,4087.831,4087.831,258131,2112,9,PASS
+2.8.2,Native requested,sub,Number/Number,374.739,339.367,777.112,777.112,2668522,19849,9,PASS
+2.8.2,Native requested,sub,Value/Value,493.713,462.977,510.897,510.897,2025469,14426,9,PASS
+2.8.2,Native requested,sub,Value/Number,409.636,378.350,420.478,420.478,2441190,14850,9,PASS
+2.8.2,Native requested,sub,Huge/Huge,715.583,683.373,811.198,811.198,1397462,9966,9,PASS
+2.8.2,Native requested,sub,Recursive/Recursive,3557.402,3450.569,3961.077,3961.077,281104,1932,9,PASS
+2.8.2,Native requested,mul,Number/Number,373.446,358.551,396.421,396.421,2677762,16958,9,PASS
+2.8.2,Native requested,mul,Value/Value,486.221,472.288,537.760,537.760,2056676,11605,9,PASS
+2.8.2,Native requested,mul,Value/Number,402.551,398.934,468.245,468.245,2484155,15012,9,PASS
+2.8.2,Native requested,mul,Huge/Huge,726.726,693.269,843.293,843.293,1376035,8662,9,PASS
+2.8.2,Native requested,mul,Recursive/Recursive,8581.244,8052.122,9281.244,9281.244,116533,1013,9,PASS
+2.8.2,Native requested,div,Number/Number,385.207,353.674,422.626,422.626,2596004,14629,9,PASS
+2.8.2,Native requested,div,Value/Value,495.779,457.181,544.782,544.782,2017030,9428,9,PASS
+2.8.2,Native requested,div,Value/Number,409.475,390.450,429.337,429.337,2442151,10744,9,PASS
+2.8.2,Native requested,div,Huge/Huge,1270.312,1172.314,1440.308,1440.308,787208,4096,9,PASS
+2.8.2,Native requested,div,Recursive/Recursive,9202.894,8439.621,9753.194,9753.194,108661,1002,9,PASS
+2.8.2,Native requested,cmp,Number/Number,92.395,92.203,92.616,92.616,10823094,65536,9,PASS
+2.8.2,Native requested,cmp,Value/Value,262.544,260.231,282.579,282.579,3808887,28185,9,PASS
+2.8.2,Native requested,cmp,Value/Number,650.779,592.977,669.145,669.145,1536621,12588,9,PASS
+2.8.2,Native requested,cmp,Huge/Huge,313.811,313.042,316.619,316.619,3186628,25356,9,PASS
+2.8.2,Native requested,cmp,Recursive/Recursive,511.725,510.819,514.085,514.085,1954173,15556,9,PASS
+2.8.2,Native requested,eq,Number/Number,95.552,95.399,96.001,96.001,10465499,65536,9,PASS
+2.8.2,Native requested,eq,Value/Value,263.152,262.799,264.004,264.004,3800085,30273,9,PASS
+2.8.2,Native requested,eq,Value/Number,542.823,529.871,554.750,554.750,1842222,13759,9,PASS
+2.8.2,Native requested,eq,Huge/Huge,233.094,232.799,252.180,252.180,4290106,34193,9,PASS
+2.8.2,Native requested,eq,Recursive/Recursive,410.458,409.719,435.091,435.091,2436304,19612,9,PASS
+2.8.2,Native requested,neq,Number/Number,91.127,90.868,91.513,91.513,10973694,65536,9,PASS
+2.8.2,Native requested,neq,Value/Value,262.261,261.020,273.984,273.984,3812996,29908,9,PASS
+2.8.2,Native requested,neq,Value/Number,570.262,512.597,580.695,580.695,1753579,15250,9,PASS
+2.8.2,Native requested,neq,Huge/Huge,239.614,239.386,239.767,239.767,4173379,33314,9,PASS
+2.8.2,Native requested,neq,Recursive/Recursive,410.533,410.055,411.247,411.247,2435857,19472,9,PASS
+2.8.2,Native requested,lt,Number/Number,76.906,76.613,77.428,77.428,13002917,65536,9,PASS
+2.8.2,Native requested,lt,Value/Value,264.195,263.552,264.565,264.565,3785076,30309,9,PASS
+2.8.2,Native requested,lt,Value/Number,615.337,582.312,680.935,680.935,1625127,10889,9,PASS
+2.8.2,Native requested,lt,Huge/Huge,322.316,321.842,322.762,322.762,3102542,24659,9,PASS
+2.8.2,Native requested,lt,Recursive/Recursive,520.126,519.631,530.969,530.969,1922612,14156,9,PASS
+2.8.2,Native requested,lte,Number/Number,73.987,73.608,75.288,75.288,13515921,65536,9,PASS
+2.8.2,Native requested,lte,Value/Value,262.931,262.295,264.376,264.376,3803274,30805,9,PASS
+2.8.2,Native requested,lte,Value/Number,626.928,603.737,647.554,647.554,1595079,11694,9,PASS
+2.8.2,Native requested,lte,Huge/Huge,323.288,322.787,327.575,327.575,3093220,24747,9,PASS
+2.8.2,Native requested,lte,Recursive/Recursive,534.453,519.138,565.841,565.841,1871072,11224,9,PASS
+2.8.2,Native requested,gt,Number/Number,75.488,74.561,80.151,80.151,13247089,65536,9,PASS
+2.8.2,Native requested,gt,Value/Value,262.764,262.063,263.828,263.828,3805700,30524,9,PASS
+2.8.2,Native requested,gt,Value/Number,626.321,609.251,643.831,643.831,1596626,11793,9,PASS
+2.8.2,Native requested,gt,Huge/Huge,319.672,319.041,320.036,320.036,3128203,25030,9,PASS
+2.8.2,Native requested,gt,Recursive/Recursive,531.586,517.857,544.632,544.632,1881164,14801,9,PASS
+2.8.2,Native requested,gte,Number/Number,74.387,74.194,74.643,74.643,13443282,65536,9,PASS
+2.8.2,Native requested,gte,Value/Value,262.520,262.180,263.263,263.263,3809231,30307,9,PASS
+2.8.2,Native requested,gte,Value/Number,627.119,615.333,640.789,640.789,1594594,13592,9,PASS
+2.8.2,Native requested,gte,Huge/Huge,321.407,320.710,335.363,335.363,3111317,24814,9,PASS
+2.8.2,Native requested,gte,Recursive/Recursive,523.224,521.725,536.973,536.973,1911229,14946,9,PASS
+2.8.2,Native requested,min,Number/Number,360.848,352.128,369.654,369.654,2771251,18681,9,PASS
+2.8.2,Native requested,min,Value/Value,658.979,625.213,755.757,755.757,1517498,11855,9,PASS
+2.8.2,Native requested,min,Value/Number,917.480,808.740,995.972,995.972,1089941,4096,9,PASS
+2.8.2,Native requested,min,Huge/Huge,662.479,594.191,708.466,708.466,1509482,11327,9,PASS
+2.8.2,Native requested,min,Recursive/Recursive,815.923,796.019,887.817,887.817,1225606,8717,9,PASS
+2.8.2,Native requested,max,Number/Number,359.173,345.197,374.367,374.367,2784171,19791,9,PASS
+2.8.2,Native requested,max,Value/Value,609.058,578.124,676.195,676.195,1641881,11195,9,PASS
+2.8.2,Native requested,max,Value/Number,884.033,858.562,906.284,906.284,1131180,8386,9,PASS
+2.8.2,Native requested,max,Huge/Huge,621.176,584.366,682.060,682.060,1609849,11187,9,PASS
+2.8.2,Native requested,max,Recursive/Recursive,822.018,814.636,851.431,851.431,1216518,8493,9,PASS
+2.8.2,Native requested,abs,Number,328.662,319.339,335.207,335.207,3042637,22643,9,PASS
+2.8.2,Native requested,abs,Value,420.015,405.082,434.874,434.874,2380869,16253,9,PASS
+2.8.2,Native requested,abs,Huge,421.724,405.972,439.411,439.411,2371221,15757,9,PASS
+2.8.2,Native requested,abs,Recursive,412.399,403.525,435.001,435.001,2424834,15888,9,PASS
+2.8.2,Native requested,neg,Number,329.606,316.878,469.393,469.393,3033923,25981,9,PASS
+2.8.2,Native requested,neg,Value,447.876,417.833,516.375,516.375,2232762,15841,9,PASS
+2.8.2,Native requested,neg,Huge,445.850,426.933,514.499,514.499,2242907,16229,9,PASS
+2.8.2,Native requested,neg,Recursive,427.918,417.595,524.554,524.554,2336896,12157,9,PASS
+2.8.2,Native requested,recip,Number,491.830,462.635,752.196,752.196,2033223,11591,9,PASS
+2.8.2,Native requested,recip,Value,576.946,546.164,616.123,616.123,1733265,10792,9,PASS
+2.8.2,Native requested,recip,Huge,603.683,521.886,739.057,739.057,1656500,9097,9,PASS
+2.8.2,Native requested,recip,Recursive,539.013,528.128,556.429,556.429,1855243,12219,9,PASS
+2.8.2,Native requested,log10,Number,395.025,368.158,521.856,521.856,2531483,18956,9,PASS
+2.8.2,Native requested,log10,Value,576.427,521.738,653.573,653.573,1734824,10300,9,PASS
+2.8.2,Native requested,log10,Huge,488.843,468.034,524.894,524.894,2045648,12754,9,PASS
+2.8.2,Native requested,log10,Recursive,1233.472,1129.980,1518.164,1518.164,810720,4096,9,PASS
+2.8.2,Native requested,ln,Number,362.878,354.751,389.734,389.734,2755750,18606,9,PASS
+2.8.2,Native requested,ln,Value,472.835,461.429,487.824,487.824,2114902,15071,9,PASS
+2.8.2,Native requested,ln,Huge,1491.797,1475.189,1588.238,1588.238,670332,3962,9,PASS
+2.8.2,Native requested,ln,Recursive,8139.169,7649.944,8795.960,8795.960,122863,891,9,PASS
+2.8.2,Native requested,sqrt,Number,341.123,321.003,351.767,351.767,2931491,20030,9,PASS
+2.8.2,Native requested,sqrt,Value,451.345,429.207,489.023,489.023,2215598,14048,9,PASS
+2.8.2,Native requested,sqrt,Huge,405.261,374.969,448.251,448.251,2467548,14694,9,PASS
+2.8.2,Native requested,sqrt,Recursive,10455.722,9185.559,10802.316,10802.316,95641,734,9,PASS
+2.8.2,Native requested,cbrt,Number,417.162,401.996,471.272,471.272,2397152,16531,9,PASS
+2.8.2,Native requested,cbrt,Value,484.520,472.167,495.283,495.283,2063897,14968,9,PASS
+2.8.2,Native requested,cbrt,Huge,412.094,392.223,435.599,435.599,2426629,15495,9,PASS
+2.8.2,Native requested,cbrt,Recursive,10822.397,9563.407,11839.905,11839.905,92401,634,9,PASS
+2.8.2,Native requested,square,Number,386.244,364.069,433.597,433.597,2589037,16153,9,PASS
+2.8.2,Native requested,square,Value,417.571,414.720,423.486,423.486,2394802,17819,9,PASS
+2.8.2,Native requested,square,Huge,395.068,376.854,416.083,416.083,2531212,16098,9,PASS
+2.8.2,Native requested,square,Recursive,9358.685,8760.708,11693.929,11693.929,106853,593,9,PASS
+2.8.2,Native requested,cube,Number,386.017,380.737,398.219,398.219,2590556,17858,9,PASS
+2.8.2,Native requested,cube,Value,433.215,417.742,454.102,454.102,2308321,17236,9,PASS
+2.8.2,Native requested,cube,Huge,431.336,408.813,555.001,555.001,2318378,15238,9,PASS
+2.8.2,Native requested,cube,Recursive,10045.354,9462.413,11601.526,11601.526,99549,721,9,PASS
+2.8.2,Native requested,floor,Number,323.686,315.471,350.655,350.655,3089417,19307,9,PASS
+2.8.2,Native requested,floor,Value,405.834,390.887,451.511,451.511,2464063,16713,9,PASS
+2.8.2,Native requested,floor,Huge,716.279,652.049,900.554,900.554,1396104,9030,9,PASS
+2.8.2,Native requested,floor,Recursive,663.157,628.075,725.113,725.113,1507939,11074,9,PASS
+2.8.2,Native requested,ceil,Number,333.641,316.921,364.492,364.492,2997233,19928,9,PASS
+2.8.2,Native requested,ceil,Value,412.413,389.652,438.889,438.889,2424753,16853,9,PASS
+2.8.2,Native requested,ceil,Huge,704.825,667.490,796.242,796.242,1418792,8622,9,PASS
+2.8.2,Native requested,ceil,Recursive,686.796,651.191,738.353,738.353,1456036,11209,9,PASS
+2.8.2,Native requested,trunc,Number,345.107,333.671,351.746,351.746,2897652,18782,9,PASS
+2.8.2,Native requested,trunc,Value,413.678,394.467,450.100,450.100,2417341,13555,9,PASS
+2.8.2,Native requested,trunc,Huge,731.853,671.940,769.989,769.989,1366394,9280,9,PASS
+2.8.2,Native requested,trunc,Recursive,658.987,626.644,705.472,705.472,1517481,10599,9,PASS
+2.8.2,Native requested,round,Number,329.498,325.542,342.490,342.490,3034924,18988,9,PASS
+2.8.2,Native requested,round,Value,401.762,388.688,419.269,419.269,2489037,20660,9,PASS
+2.8.2,Native requested,round,Huge,700.818,671.325,780.806,780.806,1426903,9409,9,PASS
+2.8.2,Native requested,round,Recursive,664.234,631.021,712.811,712.811,1505493,8852,9,PASS
+2.8.2,Native requested,fract,Number,394.211,373.036,410.969,410.969,2536710,13492,9,PASS
+2.8.2,Native requested,fract,Value,465.128,450.377,485.814,485.814,2149945,13802,9,PASS
+2.8.2,Native requested,fract,Huge unknown fraction (expected NaN),622.462,575.450,683.960,683.960,1606524,10106,9,PASS
+2.8.2,Native requested,fract,Exact huge integer,467.652,456.002,497.941,497.941,2138342,14378,9,PASS
+2.8.2,Native requested,fract,Recursive,670.150,610.642,706.570,706.570,1492203,10928,9,PASS
+2.8.2,Native requested,signum,Number,79.530,79.367,79.863,79.863,12573819,65536,9,PASS
+2.8.2,Native requested,signum,Value,103.378,103.192,103.929,103.929,9673210,65536,9,PASS
+2.8.2,Native requested,signum,Huge,102.417,102.089,103.270,103.270,9764005,65536,9,PASS
+2.8.2,Native requested,signum,Recursive,103.424,102.794,104.631,104.631,9668929,65536,9,PASS
+2.8.2,Native requested,isInteger,Number,97.893,97.693,98.470,98.470,10215260,65536,9,PASS
+2.8.2,Native requested,isInteger,Value,185.484,185.346,185.926,185.926,5391288,42761,9,PASS
+2.8.2,Native requested,isInteger,Huge,211.274,210.227,212.147,212.147,4733199,37539,9,PASS
+2.8.2,Native requested,isInteger,Recursive,372.847,372.232,376.033,376.033,2682067,21154,9,PASS
+2.8.2,Native requested,isEven,Number,96.593,96.559,96.753,96.753,10352748,65536,9,PASS
+2.8.2,Native requested,isEven,Value,184.988,184.720,204.851,204.851,5405757,43212,9,PASS
+2.8.2,Native requested,isEven,Huge,434.657,422.413,447.455,447.455,2300663,18605,9,PASS
+2.8.2,Native requested,isEven,Recursive,363.156,361.146,379.402,379.402,2753639,22245,9,PASS
+2.8.2,Native requested,isOdd,Number,97.543,97.374,97.833,97.833,10251854,65536,9,PASS
+2.8.2,Native requested,isOdd,Value,185.017,184.647,186.519,186.519,5404912,42935,9,PASS
+2.8.2,Native requested,isOdd,Huge,429.962,411.504,455.690,455.690,2325785,19411,9,PASS
+2.8.2,Native requested,isOdd,Recursive,361.558,360.087,378.238,378.238,2765811,22176,9,PASS
+2.8.2,Native requested,parity,Number,95.653,95.413,103.629,103.629,10454480,65536,9,PASS
+2.8.2,Native requested,parity,Value,179.658,178.846,179.910,179.910,5566141,45103,9,PASS
+2.8.2,Native requested,parity,Huge,408.419,403.124,421.017,421.017,2448464,17733,9,PASS
+2.8.2,Native requested,parity,Recursive,353.663,352.932,356.302,356.302,2827550,19287,9,PASS
+2.8.2,Native requested,toNumber,Number,59.676,59.540,59.770,59.770,16757155,100000,9,PASS
+2.8.2,Native requested,toNumber,Value,187.647,186.809,188.363,188.363,5329143,42226,9,PASS
+2.8.2,Native requested,toNumber,Huge,299.675,290.477,305.072,305.072,3336946,27092,9,PASS
+2.8.2,Native requested,toNumber,Recursive,252.739,252.409,253.478,253.478,3956658,33412,9,PASS
+2.8.2,Native requested,scientificParts,Number,653.092,626.546,691.552,691.552,1531178,11659,9,PASS
+2.8.2,Native requested,scientificParts,Value,347.089,346.346,365.074,365.074,2881108,20884,9,PASS
+2.8.2,Native requested,scientificParts,Huge,399.338,386.614,402.834,402.834,2504142,20253,9,PASS
+2.8.2,Native requested,scientificParts,Recursive,242.500,242.365,242.826,242.826,4123706,32588,9,PASS
+2.8.2,Native requested,isZero,Number,64.439,64.250,64.781,64.781,15518458,65536,9,PASS
+2.8.2,Native requested,isZero,Value,106.277,105.426,111.591,111.591,9409332,65536,9,PASS
+2.8.2,Native requested,isZero,Huge,106.499,106.349,108.395,108.395,9389784,65536,9,PASS
+2.8.2,Native requested,isZero,Recursive,105.757,105.624,106.064,106.064,9455626,65536,9,PASS
+2.8.2,Native requested,isPositive,Number,85.440,85.403,85.652,85.652,11704111,65536,9,PASS
+2.8.2,Native requested,isPositive,Value,133.231,132.966,133.303,133.303,7505775,62391,9,PASS
+2.8.2,Native requested,isPositive,Huge,136.391,136.154,145.729,145.729,7331854,55192,9,PASS
+2.8.2,Native requested,isPositive,Recursive,133.766,133.529,134.510,134.510,7475762,54979,9,PASS
+2.8.2,Native requested,isNegative,Number,79.648,79.454,79.968,79.968,12555270,65536,9,PASS
+2.8.2,Native requested,isNegative,Value,129.677,129.436,131.682,131.682,7711475,60997,9,PASS
+2.8.2,Native requested,isNegative,Huge,128.871,128.606,129.221,129.221,7759692,62308,9,PASS
+2.8.2,Native requested,isNegative,Recursive,129.048,128.884,139.932,139.932,7749025,59621,9,PASS
+2.8.2,Native requested,isFinite,Number,83.571,83.411,84.055,84.055,11965893,65536,9,PASS
+2.8.2,Native requested,isFinite,Value,112.009,111.575,116.823,116.823,8927881,65536,9,PASS
+2.8.2,Native requested,isFinite,Huge,111.580,111.363,111.900,111.900,8962188,65536,9,PASS
+2.8.2,Native requested,isFinite,Recursive,111.206,111.133,112.051,112.051,8992316,65536,9,PASS
+2.8.2,Native requested,isNaN,Number,66.634,66.338,69.478,69.478,15007442,65536,9,PASS
+2.8.2,Native requested,isNaN,Value,100.919,100.558,106.320,106.320,9908978,65536,9,PASS
+2.8.2,Native requested,isNaN,Huge,100.963,100.729,101.208,101.208,9904635,65536,9,PASS
+2.8.2,Native requested,isNaN,Recursive,100.876,100.493,101.135,101.135,9913175,65536,9,PASS
+2.8.2,Native requested,isInfinity,Number,73.077,72.896,73.206,73.206,13684123,65536,9,PASS
+2.8.2,Native requested,isInfinity,Value,106.818,106.755,106.889,106.889,9361751,65536,9,PASS
+2.8.2,Native requested,isInfinity,Huge,107.513,107.387,108.147,108.147,9301164,65536,9,PASS
+2.8.2,Native requested,isInfinity,Recursive,106.083,105.480,109.519,109.519,9426569,65509,9,PASS
+2.8.2,Native requested,isApproximate,Number,61.275,61.127,61.449,61.449,16319944,65536,9,PASS
+2.8.2,Native requested,isApproximate,Value,122.122,122.050,122.605,122.605,8188522,63850,9,PASS
+2.8.2,Native requested,isApproximate,Huge,123.290,122.415,132.367,132.367,8110930,63627,9,PASS
+2.8.2,Native requested,isApproximate,Recursive,122.729,122.267,122.888,122.888,8148001,65536,9,PASS
+2.8.2,Native requested,isReciprocal,Number,81.390,80.457,95.491,95.491,12286464,65536,9,PASS
+2.8.2,Native requested,isReciprocal,Value,122.728,122.664,123.145,123.145,8148102,65536,9,PASS
+2.8.2,Native requested,isReciprocal,Huge,122.807,122.707,123.031,123.031,8142844,52707,9,PASS
+2.8.2,Native requested,isReciprocal,Recursive,125.693,125.512,126.162,126.162,7955881,54170,9,PASS
+2.8.2,Native requested,hasHyper,Number,71.819,71.645,72.249,72.249,13923981,65536,9,PASS
+2.8.2,Native requested,hasHyper,Value,107.452,107.280,107.689,107.689,9306447,65536,9,PASS
+2.8.2,Native requested,hasHyper,Huge,107.985,107.784,108.217,108.217,9260552,65536,9,PASS
+2.8.2,Native requested,hasHyper,Recursive,108.852,108.651,111.840,111.840,9186805,59265,9,PASS
+2.8.2,Native requested,clone,Number,320.901,316.469,339.132,339.132,3116229,21052,9,PASS
+2.8.2,Native requested,clone,Value,355.036,348.311,366.431,366.431,2816615,18824,9,PASS
+2.8.2,Native requested,clone,Huge,350.412,340.245,361.315,361.315,2853784,20636,9,PASS
+2.8.2,Native requested,clone,Recursive,360.062,344.707,378.965,378.965,2777296,21764,9,PASS
+2.8.2,Native requested,estimatedBytes,Number,397.358,385.225,414.242,414.242,2516621,19154,9,PASS
+2.8.2,Native requested,estimatedBytes,Value,145.802,142.513,146.031,146.031,6858599,54233,9,PASS
+2.8.2,Native requested,estimatedBytes,Huge,147.498,147.357,147.729,147.729,6779742,48046,9,PASS
+2.8.2,Native requested,estimatedBytes,Recursive,147.235,147.147,164.727,164.727,6791862,54449,9,PASS
+2.8.2,Native requested,coordinateLimbs,Number,398.221,393.018,409.249,409.249,2511168,17201,9,PASS
+2.8.2,Native requested,coordinateLimbs,Value,106.038,105.821,106.374,106.374,9430590,65536,9,PASS
+2.8.2,Native requested,coordinateLimbs,Huge,106.760,106.642,106.824,106.824,9366835,65536,9,PASS
+2.8.2,Native requested,coordinateLimbs,Recursive,104.938,104.686,105.157,105.157,9529460,65536,9,PASS
+2.8.2,Native requested,totalCoordinateLimbs,Number,406.734,395.144,416.489,416.489,2458607,16720,9,PASS
+2.8.2,Native requested,totalCoordinateLimbs,Value,112.398,112.122,113.091,113.091,8896974,65536,9,PASS
+2.8.2,Native requested,totalCoordinateLimbs,Huge,113.783,113.433,114.408,114.408,8788679,60895,9,PASS
+2.8.2,Native requested,totalCoordinateLimbs,Recursive,113.727,113.492,114.543,114.543,8793002,65536,9,PASS
+2.8.2,Native requested,depth,Number,404.267,400.877,434.744,434.744,2473611,17669,9,PASS
+2.8.2,Native requested,depth,Value,114.822,114.719,115.063,115.063,8709103,65536,9,PASS
+2.8.2,Native requested,depth,Huge,117.661,116.658,120.964,120.964,8499027,65536,9,PASS
+2.8.2,Native requested,depth,Recursive,116.191,116.037,116.670,116.670,8606511,65536,9,PASS
+2.8.2,Native requested,complexity,Number,476.015,467.167,527.626,527.626,2100774,13596,9,PASS
+2.8.2,Native requested,complexity,Value,174.591,174.359,175.004,175.004,5727682,45259,9,PASS
+2.8.2,Native requested,complexity,Huge,155.954,155.783,156.366,156.366,6412152,50992,9,PASS
+2.8.2,Native requested,complexity,Recursive,143.224,143.013,144.773,144.773,6982049,49708,9,PASS
+2.8.2,Native requested,memoryEstimate,Number,445.430,405.844,493.089,493.089,2245023,15382,9,PASS
+2.8.2,Native requested,memoryEstimate,Value,171.871,169.624,172.598,172.598,5818328,47175,9,PASS
+2.8.2,Native requested,memoryEstimate,Huge,169.926,169.416,173.452,173.452,5884899,46230,9,PASS
+2.8.2,Native requested,memoryEstimate,Recursive,172.029,171.872,172.397,172.397,5812967,45097,9,PASS
+2.8.2,Native requested,pow,Number,483.392,468.511,495.387,495.387,2068716,16323,9,PASS
+2.8.2,Native requested,pow,Value,523.695,516.399,560.830,560.830,1909508,11897,9,PASS
+2.8.2,Native requested,pow,Huge,920.972,884.619,981.396,981.396,1085810,4096,9,PASS
+2.8.2,Native requested,pow,Recursive,8480.727,7992.181,8752.203,8752.203,117914,908,9,PASS
+2.8.2,Native requested,root,Number,371.594,368.641,380.673,380.673,2691108,18285,9,PASS
+2.8.2,Native requested,root,Value,597.858,546.606,653.987,653.987,1672637,11814,9,PASS
+2.8.2,Native requested,root,Huge,425.513,398.777,437.325,437.325,2350105,15941,9,PASS
+2.8.2,Native requested,root,Recursive,9576.797,8963.562,10812.745,10812.745,104419,612,9,PASS
+2.8.2,Native requested,nthRoot,Number,373.385,360.977,405.730,405.730,2678201,15619,9,PASS
+2.8.2,Native requested,nthRoot,Value,600.705,547.758,649.570,649.570,1664710,12197,9,PASS
+2.8.2,Native requested,nthRoot,Huge,415.145,407.855,428.159,428.159,2408796,17735,9,PASS
+2.8.2,Native requested,nthRoot,Recursive,9645.183,9043.962,10731.343,10731.343,103679,737,9,PASS
+2.8.2,Native requested,log,Number,415.766,401.586,428.249,428.249,2405198,16326,9,PASS
+2.8.2,Native requested,log,Value,743.327,705.048,814.502,814.502,1345304,8399,9,PASS
+2.8.2,Native requested,log,Huge,1576.628,1469.700,1707.950,1707.950,634265,3132,9,PASS
+2.8.2,Native requested,log,Recursive,8253.656,7699.882,9214.505,9214.505,121158,848,9,PASS
+2.8.2,Native requested,pow10,Number,425.998,414.172,444.926,444.926,2347428,15855,9,PASS
+2.8.2,Native requested,pow10,Value,487.781,467.724,515.823,515.823,2050100,13651,9,PASS
+2.8.2,Native requested,pow10,Huge,1465.625,1373.706,1655.493,1655.493,682303,4096,9,PASS
+2.8.2,Native requested,exp,Number,380.889,358.620,432.564,432.564,2625435,15766,9,PASS
+2.8.2,Native requested,exp,Value,631.234,604.522,701.104,701.104,1584199,10415,9,PASS
+2.8.2,Native requested,exp,Huge,2322.243,2195.919,2525.368,2525.368,430618,2720,9,PASS
+2.8.2,Native requested,exp2,Number,395.581,373.565,409.605,409.605,2527930,14753,9,PASS
+2.8.2,Native requested,exp2,Value,657.411,614.080,715.452,715.452,1521118,10646,9,PASS
+2.8.2,Native requested,exp2,Huge,2360.703,2278.532,2559.840,2559.840,423603,3242,9,PASS
+2.8.2,Native requested,log2,Number,367.954,366.546,379.648,379.648,2717731,18539,9,PASS
+2.8.2,Native requested,log2,Value,470.437,462.156,500.740,500.740,2125682,10953,9,PASS
+2.8.2,Native requested,log2,Huge,1495.728,1483.936,1548.535,1548.535,668571,4096,9,PASS
+2.8.2,Native requested,log1p,Number,381.629,373.791,391.990,391.990,2620349,22584,9,PASS
+2.8.2,Native requested,log1p,Value,543.386,540.717,612.352,612.352,1840313,12103,9,PASS
+2.8.2,Native requested,log1p,Huge,1984.607,1749.191,2189.122,2189.122,503878,3521,9,PASS
+2.8.2,Native requested,expm1,Number,393.547,391.743,406.864,406.864,2540992,18240,9,PASS
+2.8.2,Native requested,expm1,Value,1380.298,1342.651,1662.964,1662.964,724481,4096,9,PASS
+2.8.2,Native requested,expm1,Huge,2824.514,2692.753,2886.868,2886.868,354043,2056,9,PASS
+2.8.2,Native requested,mod,Integer,412.146,398.001,427.570,427.570,2426327,17109,9,PASS
+2.8.2,Native requested,rem,Integer,393.956,389.229,429.443,429.443,2538357,17454,9,PASS
+2.8.2,Native requested,divmod,Integer,721.913,698.249,743.482,743.482,1385209,9880,9,PASS
+2.8.2,Native requested,gcd,Integer,541.834,534.004,597.746,597.746,1845582,11622,9,PASS
+2.8.2,Native requested,lcm,Integer,573.988,548.794,607.438,607.438,1742197,9411,9,PASS
+2.8.2,Native requested,mod,Value,929.346,888.477,972.192,972.192,1076026,4096,9,PASS
+2.8.2,Native requested,rem,Value,789.722,747.266,816.551,816.551,1266269,10060,9,PASS
+2.8.2,Native requested,divmod,Value,1478.174,1430.225,1515.234,1515.234,676510,4096,9,PASS
+2.8.2,Native requested,gcd,Value,862.806,849.237,885.916,885.916,1159010,8918,9,PASS
+2.8.2,Native requested,lcm,Value,893.830,871.024,905.873,905.873,1118781,8752,9,PASS
+2.8.2,Native requested,mod,Huge,2520.767,2501.744,2691.476,2691.476,396705,2581,9,PASS
+2.8.2,Native requested,rem,Huge,2494.866,2453.632,2537.821,2537.821,400823,3662,9,PASS
+2.8.2,Native requested,divmod,Huge,3263.096,3219.115,3465.553,3465.553,306457,2035,9,PASS
+2.8.2,Native requested,mod,Huge opposite signs,2499.389,2452.308,2573.625,2573.625,400098,2946,9,PASS
+2.8.2,Native requested,mod,Huge negative divisor,2455.637,2400.384,2526.682,2526.682,407226,3122,9,PASS
+2.8.2,Native requested,rem,Huge negative dividend,2449.532,2424.207,2559.366,2559.366,408241,2776,9,PASS
+2.8.2,Native requested,divmod,Huge opposite signs,3206.406,3186.836,3304.037,3304.037,311876,2279,9,PASS
+2.8.2,Native requested,divmod,Huge both negative,3197.657,3168.286,3256.269,3256.269,312729,2305,9,PASS
+2.8.2,Native requested,mod,Ambiguous integer boundary (expected NaN),1616.040,1606.128,1703.003,1703.003,618797,4096,9,PASS
+2.8.2,Native requested,rem,Zero divisor (expected NaN),666.045,646.258,695.357,695.357,1501399,11265,9,PASS
+2.8.2,Native requested,divmod,Zero divisor (expected NaN pair),938.113,929.127,952.999,952.999,1065970,8202,9,PASS
+2.8.2,Native requested,clamp,Default,1319.263,1306.177,1353.052,1353.052,757999,4096,9,PASS
+2.8.2,Native requested,lerp,Default,2637.181,2517.807,2980.998,2980.998,379193,2426,9,PASS
+2.8.2,Native requested,inverseLerp,Default,2623.833,2560.536,2929.030,2929.030,381122,2463,9,PASS
+2.8.2,Native requested,hypot,Default,815.488,796.272,868.217,868.217,1226260,8665,9,PASS
+2.8.2,Native requested,logGamma,Default,703.017,688.732,735.723,735.723,1422440,11102,9,PASS
+2.8.2,Native requested,gammaSign,Default,96.271,96.150,98.436,98.436,10387371,65536,9,PASS
+2.8.2,Native requested,gamma,Default,773.709,765.514,782.281,782.281,1292475,10616,9,PASS
+2.8.2,Native requested,factorial,Default,494.844,470.231,502.785,502.785,2020840,15476,9,PASS
+2.8.2,Native requested,binomial,Default,1427.124,1384.570,1461.353,1461.353,700710,4096,9,PASS
+2.8.2,Native requested,permutation,Default,873.216,818.796,904.912,904.912,1145192,9039,9,PASS
+2.8.2,Native requested,powInt,Default,713.819,688.661,792.768,792.768,1400914,10080,9,PASS
+2.8.2,Native requested,mulAdd,Default,627.339,621.177,685.937,685.937,1594035,13340,9,PASS
+2.8.2,Native requested,hypot,Huge,2463.329,2415.091,2545.567,2545.567,405955,3406,9,PASS
+2.8.2,Native requested,factorial,Huge,11616.642,11543.152,11739.323,11739.323,86083,679,9,PASS
+2.8.2,Native requested,powInt,Huge,1645.410,1606.665,1662.231,1662.231,607751,4096,9,PASS
+2.8.2,Native requested,mulAdd,Huge,1597.795,1583.813,1664.991,1664.991,625862,3719,9,PASS
+2.8.2,Native requested,new,Zero,240.361,230.654,245.966,245.966,4160416,27455,9,PASS
+2.8.2,Native requested,new,Number,329.849,318.813,338.585,338.585,3031687,19518,9,PASS
+2.8.2,Native requested,new,String,6591.228,6506.938,6833.573,6833.573,151717,1254,9,PASS
+2.8.2,Native requested,new,Scientific,456.362,442.771,474.758,474.758,2191245,15672,9,PASS
+2.8.2,Native requested,new,Recursive,362.309,356.510,368.419,368.419,2760077,18625,9,PASS
+2.8.2,Native requested,fromNumber,Number,309.333,298.065,317.908,317.908,3232760,21086,9,PASS
+2.8.2,Native requested,fromNumber,LargeNumber,440.956,425.805,463.895,463.895,2267798,15768,9,PASS
+2.8.2,Native requested,fromNumber,TinyNumber,467.337,436.249,484.910,484.910,2139785,14977,9,PASS
+2.8.2,Native requested,fromScientific,Huge,425.389,421.551,440.167,440.167,2350789,17925,9,PASS
+2.8.2,Native requested,fromLayer,Layer,1309.448,1258.350,1506.812,1506.812,763680,4096,9,PASS
+2.8.2,Native requested,fromRecursiveLayer,3 limbs,1914.875,1707.834,2039.042,2039.042,522227,3153,9,PASS
+2.8.2,Native requested,fromRecursiveLayer,512 limbs,33277.049,32356.148,33698.361,33698.361,30051,244,9,PASS
+2.8.2,Native requested,fromLayerValue,Huge,1590.130,1549.540,1776.230,1776.230,628879,3151,9,PASS
+2.8.2,Native requested,promote,Value,1835.884,1806.607,2138.600,2138.600,544697,3829,9,PASS
+2.8.2,Native requested,promoteMany,Value,1830.835,1800.269,1935.059,1935.059,546199,4096,9,PASS
+2.8.2,Native requested,fromRecursiveHierarchy,Hierarchy,2929.036,2872.892,3004.839,3004.839,341409,2645,9,PASS
+2.8.2,Native requested,fromContinuousHierarchy,Fractional hierarchy,3041.220,2985.159,3070.085,3070.085,328815,2574,9,PASS
+2.8.2,Native requested,fromString,Decimal repeat,328.361,314.878,340.675,340.675,3045432,19855,9,PASS
+2.8.2,Native requested,fromString,Scientific repeat,349.685,342.462,373.250,373.250,2859720,20131,9,PASS
+2.8.2,Native requested,fromString,Decimal rotating,684.323,640.897,770.488,770.488,1461297,8854,9,PASS
+2.8.2,Native requested,fromString,Scientific rotating,1337.915,1332.104,1390.356,1390.356,747432,4096,9,PASS
+2.8.2,Native requested,fromString,512-limb repeat,346.135,337.883,353.167,353.167,2889047,21474,9,PASS
+2.8.2,Native requested,fromString,Hierarchy repeat,350.025,348.379,366.888,366.888,2856940,18111,9,PASS
+2.8.2,Native requested,fromString,Huge saved repeat,353.049,346.789,359.979,359.979,2832468,19105,9,PASS
+2.8.2,Native requested,iteratedLog,Default,2544.076,2347.601,2871.592,2871.592,393070,2355,9,PASS
+2.8.2,Native requested,iteratedExp,Default,2037.486,1962.269,2397.116,2397.116,490801,3676,9,PASS
+2.8.2,Native requested,layerShift,Default,1765.294,1627.592,1826.628,1826.628,566478,3838,9,PASS
+2.8.2,Native requested,layerAdd,Default,1682.945,1623.818,1750.894,1750.894,594196,4081,9,PASS
+2.8.2,Native requested,layerUp,Default,1579.922,1553.999,1605.341,1605.341,632943,3576,9,PASS
+2.8.2,Native requested,layerDown,Default,1602.037,1571.231,1645.884,1645.884,624205,3681,9,PASS
+2.8.2,Native requested,arrow,Default,4045.250,3989.151,4218.550,4218.550,247204,1779,9,PASS
+2.8.2,Native requested,hyper,Default,4065.855,3983.967,4154.216,4154.216,245951,1684,9,PASS
+2.8.2,Native requested,tetr,Default,485.060,478.080,493.400,493.400,2061601,10000,9,PASS
+2.8.2,Native requested,pent,Default,553.100,544.890,566.160,566.160,1807991,10000,9,PASS
+2.8.2,Native requested,hex,Default,555.870,547.300,633.430,633.430,1798982,10000,9,PASS
+2.8.2,Native requested,hyperNested,Default,4153.376,4108.382,4448.545,4448.545,240768,1718,9,PASS
+2.8.2,Native requested,pentNested,Default,4225.638,4168.123,4334.033,4334.033,236651,1763,9,PASS
+2.8.2,Native requested,pentNested,Symbolic height,1703.125,1677.930,1921.045,1921.045,587156,4096,9,PASS
+2.8.2,Native requested,hyperNested,Symbolic height,1654.997,1569.315,1722.824,1722.824,604231,3562,9,PASS
+2.8.2,Native requested,isNestedHyper,Default,81.410,80.440,82.110,82.110,12283503,10000,9,PASS
+2.8.2,Native requested,nestedDepth,Default,90.740,86.860,109.240,109.240,11020498,10000,9,PASS
+2.8.2,Native requested,formatNested,Symbolic node,1469.238,1440.698,1474.463,1474.463,680625,4096,9,PASS
+2.8.2,Native requested,formatNested,Ordinary hyper value,1028.052,1023.682,1061.133,1061.133,972714,4096,9,PASS
+2.8.2,Native requested,formatNested,Native scalar,519.620,517.700,520.840,520.840,1924483,10000,9,PASS
+2.8.2,Native requested,formatNested,Invalid input,1064.185,976.733,1088.501,1088.501,939687,4096,9,PASS
+2.8.2,Native requested,isApexNum,Default,80.250,79.550,83.970,83.970,12461059,10000,9,PASS
+2.8.2,Native requested,isFrozen,Default,116.170,115.170,116.500,116.500,8608074,10000,9,PASS
+2.8.2,Native requested,freeze,Default,470.700,452.380,499.170,499.170,2124495,10000,9,PASS
+2.8.2,Native requested,rank,Default,402.540,375.240,445.300,445.300,2484225,10000,9,PASS
+2.8.2,Native requested,count,Default,1258.911,1179.346,1439.941,1439.941,794337,4096,9,PASS
+2.8.2,Native requested,layer,Default,1190.698,1100.903,1262.085,1262.085,839843,4096,9,PASS
+2.8.2,Native requested,hyperPhase,Default,75.830,75.280,94.400,94.400,13187393,10000,9,PASS
+2.8.2,Native requested,hyperHeight,Default,5035.458,4669.670,5261.612,5261.612,198592,1365,9,PASS
+2.8.2,Native requested,continuousInfo,Default,213.160,193.910,222.700,222.700,4691312,10000,9,PASS
+2.8.2,Native requested,tetr,Fractional height,4236.142,4146.046,4292.092,4292.092,236064,1353,9,PASS
+2.8.2,Native requested,pent,Fractional height,545.020,536.110,563.690,563.690,1834795,10000,9,PASS
+2.8.2,Native requested,hex,Fractional height,547.090,540.270,562.060,562.060,1827853,10000,9,PASS
+2.8.2,Native requested,toString,Value,277.112,276.075,277.611,277.611,3608645,24878,9,PASS
+2.8.2,Native requested,toString,Huge,1321.997,1310.059,1325.391,1325.391,756431,4096,9,PASS
+2.8.2,Native requested,toString,Recursive,505.140,503.868,507.691,507.691,1979650,15798,9,PASS
+2.8.2,Native requested,toScientific,Value,1522.095,1514.087,1530.103,1530.103,656989,4096,9,PASS
+2.8.2,Native requested,toScientific,Huge,1600.732,1592.114,1621.313,1621.313,624714,4096,9,PASS
+2.8.2,Native requested,toScientific,Recursive,825.972,825.192,827.026,827.026,1210695,9491,9,PASS
+2.8.2,Native requested,formatScientific,Value,1797.619,1793.847,1801.819,1801.819,556291,3738,9,PASS
+2.8.2,Native requested,formatScientific,Huge,1920.472,1908.505,1971.174,1971.174,520705,3986,9,PASS
+2.8.2,Native requested,formatScientific,Recursive,752.804,752.062,754.319,754.319,1328366,10501,9,PASS
+2.8.2,Native requested,formatEngineering,Value,2058.498,2053.423,2080.420,2080.420,485791,3330,9,PASS
+2.8.2,Native requested,formatEngineering,Huge,2166.167,2154.508,2197.657,2197.657,461645,3671,9,PASS
+2.8.2,Native requested,formatEngineering,Recursive,753.039,752.389,754.038,754.038,1327953,10613,9,PASS
+2.8.2,Native requested,formatComma,Value,1638.672,1630.933,1647.119,1647.119,610250,4096,9,PASS
+2.8.2,Native requested,formatComma,Huge,4193.199,4184.272,4281.137,4281.137,238481,1882,9,PASS
+2.8.2,Native requested,formatComma,Recursive,948.515,946.965,949.326,949.326,1054279,8385,9,PASS
+2.8.2,Native requested,formatLimb,Value,404.148,403.863,405.089,405.089,2474340,15091,9,PASS
+2.8.2,Native requested,formatLimb,Huge,597.682,590.650,617.457,617.457,1673132,13112,9,PASS
+2.8.2,Native requested,formatLimb,Recursive,685.660,684.849,710.558,710.558,1458450,8884,9,PASS
+2.8.2,Native requested,formatStandard,Value,1234.155,1229.663,1444.556,1444.556,810271,4096,9,PASS
+2.8.2,Native requested,formatStandard,Huge,1976.459,1964.025,1999.867,1999.867,505955,3016,9,PASS
+2.8.2,Native requested,formatStandard,Recursive,748.882,747.283,915.237,915.237,1335323,10691,9,PASS
+2.8.2,Native requested,formatSuffix,Value,1195.581,1190.112,1207.129,1207.129,836413,4096,9,PASS
+2.8.2,Native requested,formatSuffix,Huge,1971.777,1967.322,1984.395,1984.395,507157,4018,9,PASS
+2.8.2,Native requested,formatSuffix,Recursive,751.800,750.576,753.480,753.480,1330141,8334,9,PASS
+2.8.2,Native requested,formatExponent,Value,1308.350,1304.224,1318.726,1318.726,764322,4096,9,PASS
+2.8.2,Native requested,formatExponent,Huge,1558.398,1550.757,1563.306,1563.306,641684,4096,9,PASS
+2.8.2,Native requested,formatExponent,Recursive,748.225,747.657,749.360,749.360,1336497,10393,9,PASS
+2.8.2,Native requested,formatLayer,Value,1229.443,1222.388,1236.035,1236.035,813376,4096,9,PASS
+2.8.2,Native requested,formatLayer,Huge,1966.309,1958.130,2099.463,2099.463,508567,4096,9,PASS
+2.8.2,Native requested,formatLayer,Recursive,750.380,749.948,751.825,751.825,1332658,10659,9,PASS
+2.8.2,Native requested,formatHyper,Value,1223.828,1219.214,1229.736,1229.736,817108,4096,9,PASS
+2.8.2,Native requested,formatHyper,Huge,1962.814,1952.643,1969.674,1969.674,509473,3746,9,PASS
+2.8.2,Native requested,formatHyper,Recursive,751.378,750.418,752.036,752.036,1330889,10635,9,PASS
+2.8.2,Native requested,formatHUD,Value,660.074,659.249,662.434,662.434,1514981,12120,9,PASS
+2.8.2,Native requested,formatHUD,Huge,812.020,805.552,845.869,845.869,1231496,10033,9,PASS
+2.8.2,Native requested,formatHUD,Recursive,1087.476,1081.519,1090.308,1090.308,919561,4096,9,PASS
+2.8.2,Native requested,format,Value,1277.832,1270.313,1284.204,1284.204,782575,4096,9,PASS
+2.8.2,Native requested,format,Huge,2069.327,2012.359,2119.086,2119.086,483249,3107,9,PASS
+2.8.2,Native requested,format,Recursive,806.708,797.650,811.146,811.146,1239606,9914,9,PASS
+2.8.2,Native requested,getSuffix,Default,139.450,138.630,140.160,140.160,7171029,10000,9,PASS
+2.8.2,Native requested,suffixIndex,Default,84.000,83.420,84.760,84.760,11904762,10000,9,PASS
+2.8.2,Native requested,formatWith,Default,1434.692,1430.737,1439.966,1439.966,697014,4096,9,PASS
+2.8.2,Native requested,compileFormatter,Default,1067.725,1019.336,1088.184,1088.184,936571,4096,9,PASS
+2.8.2,Native requested,listFormats,Default,211.410,177.480,227.120,227.120,4730145,10000,9,PASS
+2.8.2,Native requested,compileFormatter,Compiled invocation,177.963,177.230,195.880,195.880,5619135,30000,9,PASS
+2.8.2,Native requested,format,standard,1375.098,1366.309,1377.905,1377.905,727221,4096,9,PASS
+2.8.2,Native requested,format,scientific,2149.565,2134.042,2167.085,2167.085,465210,3105,9,PASS
+2.8.2,Native requested,format,engineering,2076.830,2069.721,2093.444,2093.444,481503,3798,9,PASS
+2.8.2,Native requested,format,alphabetic,1032.983,1029.736,1035.449,1035.449,968070,4096,9,PASS
+2.8.2,Native requested,format,metric,1034.204,1031.372,1041.553,1041.553,966927,4096,9,PASS
+2.8.2,Native requested,format,hybrid,1052.002,1036.890,1056.812,1056.812,950569,4096,9,PASS
+2.8.2,Native requested,format,extended,999.438,998.071,1004.590,1004.590,1000562,4096,9,PASS
+2.8.2,Native requested,format,comma,2233.107,2220.052,2260.155,2260.155,447807,3087,9,PASS
+2.8.2,Native requested,format,raw,1436.914,1399.878,1512.280,1512.280,695936,4096,9,PASS
+2.8.2,Native requested,format,exact,1431.372,1423.242,1437.085,1437.085,698630,4096,9,PASS
+2.8.2,Native requested,format,hyper,1457.739,1451.562,1464.355,1464.355,685994,4096,9,PASS
+2.8.2,Native requested,format,limb,782.539,781.555,786.304,786.304,1277892,10171,9,PASS
+2.8.2,Native requested,lbscore,Recursive,312.070,311.690,313.710,313.710,3204409,10000,9,PASS
+2.8.2,Native requested,lbvalidateScore,Recursive,110.020,109.520,110.320,110.320,9089256,10000,9,PASS
+2.8.2,Native requested,lbencode,Recursive,4641.579,4635.088,4652.047,4652.047,215444,1710,9,PASS
+2.8.2,Native requested,lbpayload,Recursive,4767.817,4759.905,4787.032,4787.032,209740,1681,9,PASS
+2.8.2,Native requested,lbvalidate,Recursive,19130.078,18672.266,21410.547,21410.547,52274,256,9,PASS
+2.8.2,Native requested,lbdecode,Recursive,17743.359,17516.016,19278.125,19278.125,56359,256,9,PASS
+2.8.2,Native requested,lbpack,Recursive,4981.896,4861.713,5079.572,5079.572,200727,1635,9,PASS
+2.8.2,Native requested,lbunpack,Recursive,19318.750,18974.609,19826.953,19826.953,51763,256,9,PASS
+2.8.2,Native requested,lbchunk,Recursive,347.510,314.410,374.610,374.610,2877615,10000,9,PASS
+2.8.2,Native requested,lbjoin,Recursive,274.170,273.140,274.770,274.770,3647372,10000,9,PASS
+2.8.2,Native requested,lbencodeChunks,Recursive,5068.374,5052.625,5114.105,5114.105,197302,1581,9,PASS
+2.8.2,Native requested,lbdecodeChunks,Recursive,19018.359,18345.312,19524.609,19524.609,52581,256,9,PASS
+2.8.2,Native requested,lbpackChunks,Recursive,5323.667,5229.714,5476.138,5476.138,187840,1538,9,PASS
+2.8.2,Native requested,lbunpackChunks,Recursive,19752.344,19450.781,20727.344,20727.344,50627,256,9,PASS
+2.8.2,Native requested,lbinfo,Recursive,24918.750,24563.672,25656.641,25656.641,40130,256,9,PASS
+2.8.2,Native requested,lbcompare,Recursive,543.770,542.450,561.050,561.050,1839013,10000,9,PASS
+2.8.2,Native requested,toString,Encode + decode RTT,839.607,833.348,869.198,869.198,1191033,8915,9,PASS
+2.8.2,Native requested,lbencode,Encode + decode RTT,24870.703,24500.391,26872.656,26872.656,40208,256,9,PASS
+2.8.2,Native requested,sum,Batch 4,902.490,878.760,956.543,956.543,1108045,4096,9,PASS
+2.8.2,Native requested,sum,Huge batch 4,2856.839,2832.006,2942.058,2942.058,350037,2537,9,PASS
+2.8.2,Native requested,product,Batch 4,827.255,815.246,844.754,844.754,1208817,8835,9,PASS
+2.8.2,Native requested,product,Huge batch 4,3114.897,3080.151,3226.030,3226.030,321038,2524,9,PASS
+2.8.2,Native requested,mean,Batch 4,934.508,925.340,941.110,941.110,1070081,8453,9,PASS
+2.8.2,Native requested,mean,Huge batch 4,3574.965,3488.543,3709.241,3709.241,279723,2121,9,PASS
+2.8.2,Native requested,geometricMean,Batch 4,5948.329,5887.102,6405.128,6405.128,168114,1287,9,PASS
+2.8.2,Native requested,geometricMean,Huge batch 4,12328.571,11880.578,12727.287,12727.287,81112,623,9,PASS
+2.8.2,Native requested,harmonicMean,Batch 4,5829.423,5333.654,6481.058,6481.058,171544,1040,9,PASS
+2.8.2,Native requested,harmonicMean,Huge batch 4,5671.439,5404.798,6041.454,6041.454,176322,1334,9,PASS
+2.8.2,Native requested,batchAdd,Batch 4,1636.133,1567.163,1659.912,1659.912,611197,4096,9,PASS
+2.8.2,Native requested,batchAdd,Huge batch 4,2293.311,2146.902,2371.645,2371.645,436051,2437,9,PASS
+2.8.2,Native requested,batchMul,Batch 4,1615.801,1551.562,2000.655,2000.655,618888,3968,9,PASS
+2.8.2,Native requested,batchMul,Huge batch 4,2854.948,2667.886,3143.781,3143.781,350269,2597,9,PASS
+2.8.2,Native requested,batchAddInto,Batch 4,3195.550,3128.212,3259.288,3259.288,312935,2584,9,PASS
+2.8.2,Native requested,batchAddInto,Huge batch 4,4926.552,4814.061,5584.218,5584.218,202982,1337,9,PASS
+2.8.2,Native requested,batchMulInto,Batch 4,3209.942,3164.423,3290.905,3290.905,311532,2243,9,PASS
+2.8.2,Native requested,batchMulInto,Huge batch 4,5599.693,5480.645,5926.037,5926.037,178581,1302,9,PASS
+2.8.2,Native requested,addInto,Value,493.973,480.267,499.093,499.093,2024401,16095,9,PASS
+2.8.2,Native requested,addInto,Number,337.618,337.048,338.292,338.292,2961925,18398,9,PASS
+2.8.2,Native requested,addInto,Huge,1169.067,1123.022,1192.725,1192.725,855383,4096,9,PASS
+2.8.2,Native requested,addInto,Recursive,4543.394,4484.972,4822.480,4822.480,220100,1597,9,PASS
+2.8.2,Native requested,subInto,Value,477.430,476.352,478.211,478.211,2094547,16788,9,PASS
+2.8.2,Native requested,subInto,Number,336.755,334.617,355.832,355.832,2969522,15862,9,PASS
+2.8.2,Native requested,subInto,Huge,1165.967,1146.777,1262.402,1262.402,857657,4096,9,PASS
+2.8.2,Native requested,subInto,Recursive,4255.309,4203.359,4331.961,4331.961,235001,1846,9,PASS
+2.8.2,Native requested,mulInto,Value,491.933,490.935,493.898,493.898,2032798,16028,9,PASS
+2.8.2,Native requested,mulInto,Number,344.822,344.256,345.815,345.815,2900047,22953,9,PASS
+2.8.2,Native requested,mulInto,Huge,1165.308,1141.333,1206.323,1206.323,858143,4096,9,PASS
+2.8.2,Native requested,mulInto,Recursive,9023.223,8837.678,9277.607,9277.607,110825,844,9,PASS
+2.8.2,Native requested,divInto,Value,493.968,489.786,501.219,501.219,2024422,16330,9,PASS
+2.8.2,Native requested,divInto,Number,347.309,347.027,348.383,348.383,2879281,22723,9,PASS
+2.8.2,Native requested,divInto,Huge,1730.322,1700.659,1807.544,1807.544,577927,4096,9,PASS
+2.8.2,Native requested,divInto,Recursive,9592.239,9484.224,9725.954,9725.954,104251,786,9,PASS
+2.8.2,Native requested,set,Default,256.848,256.409,256.970,256.970,3893347,27992,9,PASS
+2.8.2,Native requested,fromNumberInto,Default,233.523,233.224,233.953,233.953,4282238,34144,9,PASS
+2.8.2,Native requested,fromStringInto,Default,588.496,588.291,589.025,589.025,1699246,13613,9,PASS
+2.8.2,Native requested,mulAddInto,Default,530.864,529.951,532.685,532.685,1883720,15108,9,PASS
+2.8.2,Native requested,fromStringInto,Recursive repeat,255.416,252.672,262.271,262.271,3915181,31702,9,PASS
+2.8.2,Native requested,fromStringInto,Scientific rotating,1533.325,1509.570,1568.213,1568.213,652177,4096,9,PASS
+2.8.2,Native requested,fromStringInto,Huge saved repeat,253.578,253.010,253.748,253.748,3943564,31151,9,PASS
+2.8.2,Native requested,addeq,Steady state,424.070,415.260,461.010,461.010,2358101,10000,9,PASS
+2.8.2,Native requested,subeq,Steady state,417.880,402.290,418.970,418.970,2393031,10000,9,PASS
+2.8.2,Native requested,muleq,Steady state,418.410,414.990,493.420,493.420,2390000,10000,9,PASS
+2.8.2,Native requested,diveq,Steady state,430.340,427.870,430.580,430.580,2323744,10000,9,PASS
+2.8.2,Native requested,poweq,Steady state,492.480,490.170,557.920,557.920,2030539,10000,9,PASS
+2.8.2,Native requested,modeq,Steady state,1324.072,1309.521,1406.201,1406.201,755246,4096,9,PASS
+2.8.2,Native requested,remeq,Steady state,1238.330,1227.954,1292.822,1292.822,807539,4096,9,PASS
+2.8.2,Native requested,mineq,Steady state,1117.114,1085.693,1139.795,1139.795,895164,4096,9,PASS
+2.8.2,Native requested,maxeq,Steady state,1106.641,1090.039,1204.907,1204.907,903636,4096,9,PASS
+2.8.2,Native requested,inspect,Recursive,1947.614,1922.792,1986.149,1986.149,513449,3646,9,PASS
+2.8.2,Native requested,debug,Recursive,241740.625,240221.875,244150.000,244150.000,4137,32,9,PASS
+2.8.2,Native requested,stats,Recursive,763.026,751.169,774.753,774.753,1310571,9926,9,PASS
+2.8.2,Native requested,explain,Recursive,844.685,844.070,847.281,847.281,1183874,9435,9,PASS
+2.8.2,Native requested,validate,Value deep,813.668,813.118,816.080,816.080,1229003,9826,9,PASS
+2.8.2,Native requested,validate,Recursive deep,71476.316,70740.351,73644.737,73644.737,13991,114,9,PASS
+2.8.2,Native requested,assertValid,Value deep,847.372,846.481,848.317,848.317,1180119,9419,9,PASS
+2.8.2,Native requested,assertValid,Recursive deep,72201.786,70755.357,73661.607,73661.607,13850,112,9,PASS
+2.8.2,Native requested,structuralEq,Value,229.041,228.897,231.094,231.094,4366032,34627,9,PASS
+2.8.2,Native requested,structuralEq,Recursive,423.110,407.509,424.289,424.289,2363453,19256,9,PASS
+2.8.2,Native requested,structuralEq,Shared coordinate,168.216,168.053,168.286,168.286,5944726,45816,9,PASS
+2.8.2,Native requested,getReleaseInfo,Default,1614.111,1598.486,1749.731,1749.731,619536,4096,9,PASS
+2.8.2,Native requested,performanceInfo,Default,1580.078,1501.440,1652.002,1652.002,632880,4096,9,PASS
+2.8.2,Native requested,rangeInfo,Default,226.830,220.060,312.480,312.480,4408588,10000,9,PASS
+2.8.2,Native requested,theoreticalForm,Default,257.050,255.990,257.860,257.860,3890294,10000,9,PASS
+2.8.2,Native requested,getCoordLimbLimit,Default,44.563,44.548,44.819,44.819,22440141,100000,9,PASS
+2.8.2,Native requested,getLimbCacheLimits,Default,233.700,199.650,275.070,275.070,4278990,10000,9,PASS
+2.8.2,Native requested,getCacheStats,Default,95069.048,94497.619,96086.905,96086.905,10519,84,9,PASS
+2.8.2,Native requested,selfCheck,Default,307525.000,295750.000,322025.000,322025.000,3252,8,9,PASS
+2.8.2,Native requested,benchmark,Default,3494900.000,3453400.001,3719900.000,3719900.000,286,1,9,PASS
+2.8.2,Native requested,benchmarkDetailed,Default,9245499.999,9182500.000,9352999.999,9352999.999,108,1,9,PASS
+2.8.2,Native requested,Fast.add,Value,549.800,511.883,581.612,581.612,1818843,15004,9,PASS
+2.8.2,Native requested,Fast.add,Huge,682.304,668.796,710.503,710.503,1465622,9816,9,PASS
+2.8.2,Native requested,Fast.add,Recursive,3827.803,3744.851,4005.034,4005.034,261246,1748,9,PASS
+2.8.2,Native requested,Fast.sub,Value,546.535,531.202,562.852,562.852,1829709,12496,9,PASS
+2.8.2,Native requested,Fast.sub,Huge,682.268,665.858,740.827,740.827,1465700,10591,9,PASS
+2.8.2,Native requested,Fast.sub,Recursive,3552.125,3508.725,3751.558,3751.558,281522,1765,9,PASS
+2.8.2,Native requested,Fast.mul,Value,554.322,548.441,562.958,562.958,1804007,14300,9,PASS
+2.8.2,Native requested,Fast.mul,Huge,692.888,686.645,708.720,708.720,1443236,10573,9,PASS
+2.8.2,Native requested,Fast.mul,Recursive,8323.789,8071.259,8492.250,8492.250,120138,929,9,PASS
+2.8.2,Native requested,Fast.div,Value,551.362,542.305,561.491,561.491,1813690,13802,9,PASS
+2.8.2,Native requested,Fast.div,Huge,1274.194,1228.955,1323.975,1323.975,784810,4096,9,PASS
+2.8.2,Native requested,Fast.div,Recursive,8830.106,8724.468,10108.298,10108.298,113249,940,9,PASS
+2.8.2,Native requested,Fast.cmp,Value,211.175,205.467,211.855,211.855,4735407,37333,9,PASS
+2.8.2,Native requested,Fast.cmp,Huge,287.734,281.644,288.381,288.381,3475431,27980,9,PASS
+2.8.2,Native requested,Fast.cmp,Recursive,502.281,501.614,502.953,502.953,1990918,15609,9,PASS
+2.8.2,Native requested,Fast.eq,Value,198.878,198.093,199.257,199.257,5028201,40117,9,PASS
+2.8.2,Native requested,Fast.eq,Huge,186.003,185.898,186.673,186.673,5376245,42739,9,PASS
+2.8.2,Native requested,Fast.eq,Recursive,387.448,387.023,432.237,432.237,2580991,20467,9,PASS
+2.8.2,Native requested,Fast.lt,Value,208.174,207.742,208.677,208.677,4803664,38388,9,PASS
+2.8.2,Native requested,Fast.lt,Huge,272.834,271.983,290.901,290.901,3665233,27619,9,PASS
+2.8.2,Native requested,Fast.lt,Recursive,508.579,507.971,555.996,555.996,1966262,15794,9,PASS
+2.8.2,Native requested,Fast.gt,Value,209.580,208.891,210.015,210.015,4771437,32201,9,PASS
+2.8.2,Native requested,Fast.gt,Huge,290.533,289.806,300.416,300.416,3441949,27633,9,PASS
+2.8.2,Native requested,Fast.gt,Recursive,508.718,507.838,509.949,509.949,1965725,15680,9,PASS
+2.8.2,Native requested,Fast.addNumber,Value/Number,459.054,435.553,466.199,466.199,2178394,17523,9,PASS
+2.8.2,Native requested,Fast.addNumber,Huge/Number,2257.710,2176.572,2528.026,2528.026,442927,3197,9,PASS
+2.8.2,Native requested,Fast.subNumber,Value/Number,457.984,431.999,467.185,467.185,2183484,15444,9,PASS
+2.8.2,Native requested,Fast.subNumber,Huge/Number,2009.517,1910.054,2261.395,2261.395,497632,2795,9,PASS
+2.8.2,Native requested,Fast.mulNumber,Value/Number,470.425,455.064,510.678,510.678,2125736,14881,9,PASS
+2.8.2,Native requested,Fast.mulNumber,Huge/Number,1051.465,961.230,1084.229,1084.229,951054,4096,9,PASS
+2.8.2,Native requested,Fast.divNumber,Value/Number,484.058,453.026,517.658,517.658,2065868,15500,9,PASS
+2.8.2,Native requested,Fast.divNumber,Huge/Number,1023.340,957.080,1211.499,1211.499,977192,4096,9,PASS
+2.8.2,Native requested,Fast.powNumber,Value/Number,432.014,410.485,449.364,449.364,2314739,12179,9,PASS
+2.8.2,Native requested,Fast.powNumber,Huge/Number,821.741,779.273,904.914,904.914,1216928,8385,9,PASS
+2.8.2,Native requested,Fast.pow,Value,469.621,466.076,523.881,523.881,2129375,13651,9,PASS
+2.8.2,Native requested,Fast.pow10,Value,429.020,415.578,467.144,467.144,2330894,15355,9,PASS
+2.8.2,Native requested,Fast.log10,Value,493.540,486.340,514.267,514.267,2026178,13514,9,PASS
+2.8.2,Native requested,Fast.ln,Value,1207.739,1103.271,1323.486,1323.486,827993,4096,9,PASS
+2.8.2,Native requested,Fast.format,Value,1436.035,1428.442,1440.259,1440.259,696362,4096,9,PASS
+2.8.2,Native requested,Fast.formatDefault,Value,1260.645,1253.882,1268.164,1268.164,793245,4096,9,PASS
+2.8.2,Native requested,Fast.tetr,Value,2197.339,2126.758,2248.608,2248.608,455096,4096,9,PASS
+2.8.2,Native requested,Fast.pent,Value,2659.979,2588.611,2707.757,2707.757,375943,2836,9,PASS
+2.8.2,Native requested,Fast.hex,Value,2706.438,2613.216,2800.339,2800.339,369489,2951,9,PASS
+2.8.2,Native requested,Fast.log10,Huge,436.434,421.235,453.819,453.819,2291297,16416,9,PASS
+2.8.2,Native requested,Fast.ln,Huge,1437.036,1381.104,1500.439,1500.439,695877,4096,9,PASS
+2.8.2,Native requested,Fast.format,Huge,2000.568,1996.097,2019.985,2019.985,499858,4048,9,PASS
+2.8.2,Native requested,Fast.formatDefault,Huge,1992.583,1984.290,2023.052,2023.052,501861,3991,9,PASS
+2.8.2,Native requested,Fast.addNumberEq,Steady state,333.300,333.060,335.380,335.380,3000300,10000,9,PASS
+2.8.2,Native requested,Fast.subNumberEq,Steady state,329.710,328.910,330.850,330.850,3032968,10000,9,PASS
+2.8.2,Native requested,Fast.mulNumberEq,Steady state,337.930,337.210,339.330,339.330,2959193,10000,9,PASS
+2.8.2,Native requested,Fast.divNumberEq,Steady state,341.660,340.860,342.020,342.020,2926886,10000,9,PASS
+2.8.2,Native requested,Fast.powNumberEq,Steady state,416.520,415.340,419.800,419.800,2400845,10000,9,PASS
+2.8.2,Native requested,fromScientific,Exact negative power -1000,444.772,430.355,453.176,453.176,2248343,14719,9,PASS
+2.8.2,Native requested,fromScientific,Exact negative power -16,481.167,448.933,504.642,504.642,2078282,11246,9,PASS
+2.8.2,Native requested,fromString,Negative power repeat,341.962,336.879,362.524,362.524,2924302,25771,9,PASS
+2.8.2,Native requested,fromStringInto,Negative power repeat,258.023,257.511,258.785,258.785,3875625,30843,9,PASS
+2.8.2,Native requested,fromString,Grouped decimal repeat,343.000,334.908,360.354,360.354,2915452,19500,9,PASS
+2.8.2,Native requested,fromString,Grouped decimal rotating,1878.906,1870.190,1989.209,1989.209,532225,4096,9,PASS
+2.8.2,Native requested,fromStringInto,Grouped decimal rotating,1986.230,1973.193,2067.725,2067.725,503466,4096,9,PASS
+2.8.2,Native requested,fromString,Grouped scientific exponent,341.580,337.746,363.718,363.718,2927572,22405,9,PASS
+2.8.2,Native requested,fromString,Invalid grouping repeat,965.137,953.467,1002.466,1002.466,1036123,4096,9,PASS
+2.8.2,Native requested,fromString,Invalid grouping rotating,1071.191,1054.785,1151.782,1151.782,933540,4096,9,PASS
+2.8.2,Native requested,fromStringInto,Invalid grouping rotating,1297.681,1272.900,1339.966,1339.966,770606,4096,9,PASS
+2.8.2,Native requested,mod,Exact huge powers,660.945,621.110,710.315,710.315,1512986,8977,9,PASS
+2.8.2,Native requested,rem,Exact huge powers,671.435,650.756,716.154,716.154,1489348,11248,9,PASS
+2.8.2,Native requested,divmod,Exact huge powers,1213.257,1170.850,1302.832,1302.832,824228,4096,9,PASS
+2.8.2,Native requested,mod,Exact reciprocal powers,673.739,670.484,700.620,700.620,1484255,11458,9,PASS
+2.8.2,Native requested,rem,Exact reciprocal powers,686.463,672.489,704.562,704.562,1456743,10741,9,PASS
+2.8.2,Native requested,divmod,Exact reciprocal powers,1269.727,1231.519,1433.545,1433.545,787571,4096,9,PASS
+2.8.2,Native requested,mod,Negative exact huge power,675.202,663.781,685.674,685.674,1481038,12118,9,PASS
+2.8.2,Native requested,rem,Negative exact huge power,672.142,664.408,705.225,705.225,1487782,11081,9,PASS
+2.8.2,Native requested,divmod,Negative exact huge power,1585.767,1551.221,1661.499,1661.499,630610,4096,9,PASS
+2.8.2,Native requested,toString,Native tiny,2564.927,2519.597,2655.739,2655.739,389875,3276,9,PASS
+2.8.2,Native requested,toString,Native large,3036.064,2994.314,3154.354,3154.354,329374,2515,9,PASS
+2.8.2,Native requested,toString,Native ordinary,204.783,204.663,205.167,205.167,4883210,30000,9,PASS
+2.8.2,Native requested,toString,Native tiny round trip,2938.074,2893.242,3375.928,3375.928,340359,2264,9,PASS
+2.8.2,Native requested,toString,Native large round trip,3431.958,3408.101,3577.187,3577.187,291379,2012,9,PASS
+2.8.2,Native requested,setDefaultFormat,Same setting,129.360,128.690,129.900,129.900,7730365,10000,9,PASS
+2.8.2,Native requested,setCoordLimbLimit,Same setting,102.670,102.290,103.450,103.450,9739944,10000,9,PASS
+2.8.2,Native requested,pruneCaches,Warm once / steady state,523.828,513.672,701.172,701.172,1909023,256,9,PASS
+2.8.2,Native requested,clearCaches,Warm once / steady state,4001.563,2320.312,7348.438,7348.438,249902,64,9,PASS
