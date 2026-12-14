@@ -2,7 +2,7 @@
 
 **Recursive large-number mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-2.8.5-blue)
+![Version](https://img.shields.io/badge/version-2.9.0-blue)
 ![Benchmark](https://img.shields.io/badge/v2.8.2_benchmark-569%2F569_passed-brightgreen)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Storage](https://img.shields.io/badge/storage-AP2-64748b)
@@ -10,11 +10,12 @@
 
 ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-**Current version:** 2.8.5 (TurboCore) · **API:** 4 · **Storage:** 2
+**Current version:** 2.9.0 (TurboCore) · **API:** 4 · **Storage:** 2
 
 ## Contents
 
 - [Speed verification](#speed-verification)
+- [v2.9.0 exact arithmetic and stress testing](#v290-exact-arithmetic-and-stress-testing)
 - [v2.8.5 optimization and bug-fix update](#v285-optimization-and-bug-fix-update)
 - [v2.8.4 math correctness update](#v284-math-correctness-update)
 - [v2.8.3 precision update](#v283-precision-update)
@@ -33,7 +34,7 @@ ApexNum is a standalone numerical library designed for incremental games, simula
 
 ## Speed verification
 
-The speed results below are historical v2.8.2 measurements; they have not been re-measured for v2.8.5.
+The speed results below are historical v2.8.2 measurements; they have not been re-measured for v2.9.0.
 
 The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenarios**, **221/221 exported functions covered**, and **zero failed or uncovered scenarios**.
 
@@ -45,6 +46,46 @@ The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenario
 | Execution mode label | Native requested |
 
 See the [speed verification README](benchmarks/README.md) for methodology, latency results, limitations and reproduction instructions. The [benchmark harness](benchmarks/ApexNum-v2.8.2-Function-RTT.server.luau) and [complete CSV](benchmarks/results/v2.8.2-native-requested.csv) are included. These are reported measurements from a single Studio run, not independent certification or a guarantee of timing on other hardware.
+
+## v2.9.0 exact arithmetic and stress testing
+
+The standard AP2 engine remains a layered binary64 representation. The new opt-in `ApexNum.Exact` namespace is a separate finite-decimal arithmetic engine using base-10,000,000 integer limbs. Intermediate limb products remain within binary64's exact integer range; the decimal digits themselves are not converted to a single floating-point number.
+
+```lua
+local Rep = game.ReplicatedStorage
+local Apex = require(Rep.ApexNum)
+local Exact = Apex.Exact
+
+print(Exact.add("0.1", "0.2")) -- 0.3
+print(Exact.sub(Exact.add("1e1000", 1), "1e1000")) -- 1
+print(Exact.mul("99999999999999999999", "99999999999999999999"))
+local Quotient, IsExact = Exact.div("1", "3", 30)
+print(Quotient, IsExact) -- 0.333333333333333333333333333333 false
+```
+
+| Method | Semantics |
+| --- | --- |
+| `new(value)` | Canonical exact decimal string; scientific notation accepted |
+| `add(a,b)`, `sub(a,b)`, `mul(a,b)` | Exact finite-decimal operations |
+| `div(a,b,places?)` | Truncates toward zero at requested decimal places; returns string and exactness boolean (default 34 places) |
+| `divmod(a,b)` | Floor quotient and divisor-signed remainder, both exact strings |
+| `mod(a,b)`, `rem(a,b)` | Floor modulo and truncating remainder |
+| `pow(a,n)` | Exact nonnegative integer exponentiation |
+| `neg(a)`, `abs(a)`, `cmp(a,b)`, `eq(a,b)` | Sign operations and comparisons |
+| `sum(values)`, `product(values)` | Exact reductions |
+
+Use decimal strings for large integers and fractional inputs. Native numbers are accepted only when they are safe integers; already-rounded floating-point inputs cannot recover missing digits. Exact results are canonical decimal strings, not AP2 tables, and must be stored and processed separately. There is no silent coercion between engines. Limits are 10,000 decimal digits (including leading fractional zeros where materialized), bounded exponents and a 2,000,000-operation limb-work guard on costly kernels. Exceeding a guard or dividing by zero raises an error. This version does not implement arbitrary-precision transcendental functions, roots or hyperoperations. Nonterminating division is explicitly truncated, never claimed exact.
+
+### Correctness and performance
+
+- Fixed zero modulo a tiny finite denominator outside the native conversion range. Boxed infinity modulo handling now follows the established native modulo policy.
+- Large non-reciprocal layered `Fast.addNumber` and `Fast.subNumber` use the same direct dominant-term shortcut as standard arithmetic and preserve approximation metadata.
+- Exact comparison can compare different decimal orders without padding; division by a power of ten can return a terminating result without allocating unnecessary precision zeros.
+- Corrected the public representation descriptor from `double-double` to `layered-f64` to match the actual standard storage implementation; existing AP2 payloads and function signatures are preserved.
+
+The [million-case stress suite](tests/ApexNum-million-stress.luau) executes 40,000 deterministic scenarios per group across 25 groups, covering arithmetic, comparisons, rounding, roots, logarithms, powers, remainder, combinatorics, aggregation, batches, mutation, Fast math, parsing, layered magnitude, special values, hyperoperations, formatting, AP2 storage, leaderboards, exact math and interpolation. One scenario may assert several properties; this is not one million independent cases per exported function or exhaustive proof.
+
+The [first full verified run](https://github.com/RobloxDev2027/ApexNum/actions/runs/49244378556) passed all 1,000,000 scenarios, 82 regression checks plus 150,000 deterministic assertions in each of two execution modes, and 1,120 independent BigInt reference checks plus 12 boundary assertions. Additional wide decimal reference fixtures are included in [tests/ApexNum-exact-oracle.luau](tests/ApexNum-exact-oracle.luau). The CI workflow gates publishing on these tests and paired v2.8.5 performance measurements.
 
 ## v2.8.5 optimization and bug-fix update
 
@@ -524,7 +565,7 @@ Constants: `ZERO`, `ONE`, `TEN`, `NaN`, `POSITIVE_INFINITY`, `NEGATIVE_INFINITY`
 
 ## Precision and limits
 
-ApexNum prioritizes representational range rather than arbitrary digit precision. It can represent magnitudes vastly larger than native numbers without materializing every decimal digit.
+The standard ApexNum API prioritizes representational range rather than arbitrary digit precision. Use the separate Exact namespace for bounded digit-exact finite-decimal calculations. It can represent magnitudes vastly larger than native numbers without materializing every decimal digit.
 
 - Arithmetic involving very different magnitudes may discard smaller terms.
 - Hyperoperation results, particularly fractional heights and symbolic calculations, may be approximations.
@@ -533,7 +574,7 @@ ApexNum prioritizes representational range rather than arbitrary digit precision
 - Structural serialization preserves the represented value, not mathematical digits already lost to approximation.
 - Leaderboard scores are lossy projections; use the payload for reconstruction.
 
-Do not use ApexNum as an exact arbitrary-precision integer engine or for calculations that require every decimal digit to be preserved.
+Do not use standard layered ApexNum values for calculations requiring every decimal digit to be preserved. Use ApexNum.Exact with decimal strings and observe its explicit resource and operation limits.
 
 ## Support
 
@@ -541,4 +582,4 @@ Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2
 
 ---
 
-**ApexNum · v2.8.5 TurboCore · RobloxDev2027**
+**ApexNum · v2.9.0 TurboCore · RobloxDev2027**
