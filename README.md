@@ -87,6 +87,18 @@ The [million-case stress suite](tests/ApexNum-million-stress.luau) executes 40,0
 
 The [first full verified run](https://github.com/RobloxDev2027/ApexNum/actions/runs/49244378556) passed all 1,000,000 scenarios, 82 regression checks plus 150,000 deterministic assertions in each of two execution modes, and 1,120 independent BigInt reference checks plus 12 boundary assertions. Additional wide decimal reference fixtures are included in [tests/ApexNum-exact-oracle.luau](tests/ApexNum-exact-oracle.luau). The CI workflow gates publishing on these tests and paired v2.8.5 performance measurements.
 
+### Full function speed suite (v2.9.0)
+
+[Full benchmark script](benchmarks/ApexNum-v2.9.0-Function-RTT.server.luau) · [GitHub Actions run](https://github.com/RobloxDev2027/ApexNum/actions/runs/49246728670)
+
+The expanded suite includes 589 scenarios, covering the standard, Fast and Exact exports. Ordinary scenarios use five samples of 20,000 invocations each (100,000 total). Expensive self-tests, nested benchmarks, cache maintenance and long-digit exact cases retain explicit lower caps. Warm-up and pre/post correctness checks are outside the reported timed counts. Every exported function must have a registered scenario; failures and missing coverage cause a nonzero exit.
+
+For Roblox Studio, install ApexNum v2.9.0 as a ModuleScript in ReplicatedStorage and paste the linked harness into a Script in ServerScriptService. Run a local server, open Output and collect the CSV block. Use a clean server without active game systems for comparable timing. The script yields between timing samples outside the measured loops.
+
+For command-line testing, run `luau --codegen benchmarks/ApexNum-v2.9.0-Function-RTT.server.luau` from the repository root using Luau 0.750. The dedicated workflow supports manual dispatch, performs a reduced-count preflight, runs the full suite and uploads the logs and CSV. The CSV records median, minimum, maximum and P95 **batch-average** ns/op, estimated operations per second, actual sample counts, and sampled heap deltas in KiB. The P95 is across five sample means, not individual invocation latency. Heap deltas include garbage-collector activity and are neither total allocations nor true peak heap measurements. Module load time includes require/initialization overhead; runtime and hardware differences prevent direct comparison of Studio and CI timings.
+
+The completed [release benchmark](https://github.com/RobloxDev2027/ApexNum/actions/runs/49244935641) measured large layered Fast addition at 177.83 ns versus 1129.34 ns in v2.8.5 (84.25% less time), and subtraction at 177.59 ns versus 992.04 ns (82.10% less time). Exact 1,000-digit add/sub took approximately 3.7 ms per operation on that runner. This is a known performance target, not a correctness failure.
+
 ## v2.8.5 optimization and bug-fix update
 
 - Boxed multiplication and division by signed unit values preserve recursive/hyper values and their approximation flags without unnecessary logarithm/exponent round trips. Division of a boxed unit by a finite nonzero value uses the reciprocal path.
