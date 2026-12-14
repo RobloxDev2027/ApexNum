@@ -190,5 +190,69 @@ Check("deterministic arithmetic property matrix", function()
 end)
 print(string.format("PROPERTY ASSERTIONS: %d", Properties))
 
+Check("zero layer scalar constructors", function()
+	for _, v in ipairs({0, "0", Apex.ZERO}) do
+		if not Exact(Apex.fromLayerValue(v, 14), 14) then return false end
+		if not Exact(Apex.fromLayerValue(v, 14, -1), -14) then return false end
+		if not Exact(Apex.fromLayerValue(v, 0), 0) then return false end
+	end
+	return Apex.isNaN(Apex.fromLayerValue(0, -1))
+end)
+
+Check("boxed unit preserves recursive and hyper values", function()
+	local unit = Apex.new(1)
+	local minus = Apex.new(-1)
+	for _, value in ipairs({Apex.new("1e1000000"), Apex.fromLayer(3, 100), Apex.pent(10, 4), Apex.hex(10, 3), Apex.new("1e-1000")}) do
+		if not Apex.structuralEq(value, Apex.mul(value, unit)) then return false end
+		if not Apex.structuralEq(value, Apex.mul(unit, value)) then return false end
+		if not Apex.structuralEq(value, Apex.div(value, unit)) then return false end
+		if not Apex.structuralEq(Apex.neg(value), Apex.mul(value, minus)) then return false end
+		if not Apex.structuralEq(Apex.recip(value), Apex.div(unit, value)) then return false end
+		if not Apex.structuralEq(value, Apex.Fast.mul(value, unit)) then return false end
+		if not Apex.structuralEq(value, Apex.Fast.div(value, unit)) then return false end
+		if not Apex.structuralEq(value, Apex.product({value})) then return false end
+		if not Apex.structuralEq(value, Apex.sum({value})) then return false end
+	end
+	return Apex.isNaN(Apex.mul(Apex.ZERO, Apex.POSITIVE_INFINITY)) and Apex.isNaN(Apex.div(Apex.POSITIVE_INFINITY, Apex.POSITIVE_INFINITY))
+end)
+
+Check("reduction edge cases and no aliasing", function()
+	local value = Apex.new("1e1000")
+	local sum = Apex.sum({value})
+	local product = Apex.product({value})
+	Apex.set(sum, 2)
+	Apex.set(product, 3)
+	return Apex.eq(value, "1e1000") and Exact(Apex.sum({}), 0) and Exact(Apex.product({}), 1)
+		and Apex.isNaN(Apex.mean({})) and Apex.isNaN(Apex.sum({"1e1000", Apex.NaN}))
+		and Apex.isNaN(Apex.sum({Apex.POSITIVE_INFINITY, Apex.NEGATIVE_INFINITY}))
+		and Apex.isInfinity(Apex.sum({Apex.POSITIVE_INFINITY, "1e1000"}))
+		and Exact(Apex.sum({"1e1000", "1e1000", 0, "-1e1000", "-1e1000", 11}), 11)
+end)
+
+Check("cached mutable parsing is independent", function()
+	local out = Apex.new(0)
+	for _, str in ipairs({"12345.6789", "0.125", "-14", "1e-1000", "1e1000", "1e-16", "bad!"}) do
+		for _ = 1, 5 do
+			Apex.fromStringInto(out, str)
+			local expected = Apex.fromString(str)
+			if not Apex.structuralEq(out, expected) then return false end
+			Apex.set(out, 999)
+			if not Apex.structuralEq(Apex.fromString(str), expected) then return false end
+		end
+	end
+	return true
+end)
+
+Check("large Fast mixed kernels agree with standard", function()
+	for _, value in ipairs({"1e1000", "1e1000000", "-1e1000", "1e-1000"}) do
+		local x = Apex.new(value)
+		for _, n in ipairs({-10, -1, 0, 0.125, 1, 2, 10, math.huge, 0/0}) do
+			if not Apex.structuralEq(Apex.Fast.mulNumber(x,n), Apex.mul(x,n)) then return false end
+			if not Apex.structuralEq(Apex.Fast.divNumber(x,n), Apex.div(x,n)) then return false end
+		end
+	end
+	return true
+end)
+
 print(string.format("ApexNum %s | %d/%d PASS | %d FAIL", Apex.VERSION, Passed, Passed + Failed, Failed))
 assert(Failed == 0, "Precision regression failures")
