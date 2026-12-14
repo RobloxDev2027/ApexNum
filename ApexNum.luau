@@ -2,14 +2,14 @@
 --!native
 
 --[[
-    ApexNum v2.9.0 "TurboCore"
+    ApexNum v3.0.0 "PrecisionCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
     compatibility surface and keeps one canonical implementation for every
     feature:
 
-      * plain-table values; no buffers and no metatables
+      * plain-table standard values; optional compact buffer and rational namespaces
       * immutable copy-on-write recursive coordinates
       * arbitrary finite coordinate depth with a configurable memory guard
       * native-number fast paths throughout arithmetic/comparison/formatting
@@ -76,8 +76,8 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.9.0"
-ApexNum.API_VERSION = 4
+ApexNum.VERSION = "3.0.0"
+ApexNum.API_VERSION = 5
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
 ApexNum.HIERARCHY_VERSION = 2
@@ -85,14 +85,15 @@ ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "layered-f64"
-ApexNum.RELEASE_ID = "2026121317"
+ApexNum.RELEASE_ID = "2026121318"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
-ApexNum.USES_BUFFERS = false
+ApexNum.USES_BUFFERS = false -- standard AP2 values remain buffer-free
+ApexNum.HAS_COMPACT_BUFFERS = true
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
-ApexNum.PERFORMANCE_VERSION = 22
-ApexNum.MATH_CORRECTNESS_VERSION = 15
+ApexNum.PERFORMANCE_VERSION = 23
+ApexNum.MATH_CORRECTNESS_VERSION = 16
 ApexNum.VALIDATION_VERSION = 7
 
 local MIN_NORMAL = 2.2250738585072014e-308
@@ -7077,7 +7078,12 @@ function ApexNum.performanceInfo(): {[string]: any}
 		RecursiveConstructor = "single-pass validate/canonicalize/freeze",
 		DirectLayerShift = "O(1)",
 		LBDecode = "dual checksum + single parse + score verification pass",
-		BufferFree = true,
+		BufferFree = true, -- standard representation
+		CompactBuffers = true,
+		ExactLinearParsing = true,
+		ExactKaratsuba = true,
+		ExactNormalizedDivision = true,
+		ExactRationals = true,
 	}
 end
 
@@ -7620,6 +7626,9 @@ function ApexNum.getReleaseInfo(): {[string]: any}
 		Representation = ApexNum.REPRESENTATION,
 		UsesTableValues = true,
 		UsesBuffers = false,
+		CompactBuffers = true,
+		ExactArithmeticVersion = 2,
+		RationalArithmetic = true,
 		CopyOnWriteCoordinates = true,
 		FrozenCoordinates = true,
 		ActiveCoordinateLimbLimit = activeCoordLimbLimit,
@@ -7675,7 +7684,8 @@ do
 	type DecimalInput = string | number
 	type Digits = {number}
 	local BASE, WIDTH, LIMIT, WORK = 10000000, 7, 10000, 2000000
-	Exact.VERSION = 1
+	Exact.VERSION = 2
+	Exact.KARATSUBA_THRESHOLD = 48
 	Exact.MAX_DIGITS = LIMIT
 	Exact.MAX_LIMB_PRODUCTS = WORK
 	local function strip(s: string): string
@@ -7685,52 +7695,76 @@ do
 	local function guard(n: number)
 		assert(n <= LIMIT, "Exact digit limit exceeded")
 	end
+	-- A single byte scan avoids the quadratic suffix-pattern search on long
+	-- zero runs. Canonicalization only examines trailing zeros for decimals.
+	local function trimScale(digits: string, scale: number): (string, number)
+		if scale <= 0 then return digits, scale end
+		local last = #digits
+		local stop = math.max(0, last - scale)
+		while last > stop and string.byte(digits, last) == 48 do last -= 1 end
+		if last == #digits then return digits, scale end
+		return string.sub(digits, 1, last), scale - (#digits - last)
+	end
 	local function parse(value: DecimalInput): (number, string, number)
-		local text: string
 		if type(value) == "number" then
 			assert(value == value and math.abs(value) <= 9007199254740991 and value == math.floor(value), "Exact numbers must be safe integers; use decimal strings")
-			text = string.format("%.0f", value)
-		else
-			assert(type(value) == "string", "Expected decimal string or safe integer")
-			text = value
+			if value == 0 then return 0, "0", 0 end
+			return if value < 0 then -1 else 1, string.format("%.0f", math.abs(value)), 0
 		end
-		assert(#text <= LIMIT + 32, "Exact input too long")
-		local mantissa, expText = string.match(text, "^(.+)[eE]([+-]?%d+)$")
+		assert(type(value) == "string", "Expected decimal string or safe integer")
+		local text = value
+		local n = #text
+		assert(n > 0 and n <= LIMIT + 32, "Invalid exact input length")
+		local sign, first = 1, 1
+		local lead = string.byte(text, 1)
+		if lead == 45 then sign, first = -1, 2 elseif lead == 43 then first = 2 end
+		local point, expPos, digitCount, firstNonzero = 0, n + 1, 0, 0
+		for i = first, n do
+			local c = string.byte(text, i)
+			if c >= 48 and c <= 57 then
+				digitCount += 1
+				if c ~= 48 and firstNonzero == 0 then firstNonzero = i end
+			elseif c == 46 and point == 0 then point = i
+			elseif c == 69 or c == 101 then expPos = i; break
+			else error("Invalid exact decimal", 2) end
+		end
+		assert(digitCount > 0, "Invalid exact decimal")
+		guard(digitCount)
 		local exponent = 0
-		if mantissa then
-			exponent = tonumber(expText) or math.huge
-			assert(math.abs(exponent) <= LIMIT, "Exact exponent limit exceeded")
-			text = mantissa
+		if expPos <= n then
+			local pos, polarity = expPos + 1, 1
+			local c = string.byte(text, pos)
+			if c == 45 then polarity, pos = -1, pos + 1 elseif c == 43 then pos += 1 end
+			assert(pos <= n, "Invalid exact exponent")
+			for i = pos, n do
+				local b = string.byte(text, i)
+				assert(b >= 48 and b <= 57, "Invalid exact exponent")
+				exponent = exponent * 10 + b - 48
+				assert(exponent <= LIMIT, "Exact exponent limit exceeded")
+			end
+			exponent *= polarity
 		end
-		local signText, whole, fraction = string.match(text, "^([+-]?)(%d*)%.?(%d*)$")
-		assert(signText ~= nil and #whole + #fraction > 0, "Invalid exact decimal")
-		guard(#whole + #fraction)
-		local digits = strip(whole .. fraction)
-		if digits == "0" then return 0, "0", 0 end
-		local scale = #fraction - exponent
+		if firstNonzero == 0 then return 0, "0", 0 end
+		local scale = (if point > 0 then expPos - point - 1 else 0) - exponent
+		local digits
+		if point > firstNonzero then
+			digits = string.sub(text, firstNonzero, point - 1) .. string.sub(text, point + 1, expPos - 1)
+		else
+			digits = string.sub(text, firstNonzero, expPos - 1)
+		end
 		if scale < 0 then
 			guard(#digits - scale)
 			digits ..= string.rep("0", -scale)
 			scale = 0
 		end
-		local trailing = string.match(digits, "0+$")
-		if trailing and scale > 0 then
-			local count = math.min(#trailing, scale)
-			digits = string.sub(digits, 1, #digits - count)
-			scale -= count
-		end
+		digits, scale = trimScale(digits, scale)
 		guard(math.max(#digits, scale + 1))
-		return if signText == "-" then -1 else 1, digits, scale
+		return sign, digits, scale
 	end
 	local function render(sign: number, digits: string, scale: number): string
 		digits = strip(digits)
 		if digits == "0" then return "0" end
-		local trailing = string.match(digits, "0+$")
-		if trailing and scale > 0 then
-			local count = math.min(#trailing, scale)
-			digits = string.sub(digits, 1, #digits - count)
-			scale -= count
-		end
+		digits, scale = trimScale(digits, scale)
 		guard(math.max(#digits, scale + 1))
 		if scale > 0 then
 			local point = #digits - scale
@@ -7779,6 +7813,84 @@ do
 		end
 		return encode(x)
 	end
+	local function trimLimbs(a: Digits): Digits
+		while #a > 0 and a[#a] == 0 do a[#a] = nil :: any end
+		return a
+	end
+	local function addLimbs(a: Digits, b: Digits): Digits
+		local n = math.max(#a, #b)
+		local out = table.create(n + 1)
+		local carry = 0
+		for i = 1, n do
+			local t = (a[i] or 0) + (b[i] or 0) + carry
+			carry = if t >= BASE then 1 else 0
+			out[i] = t - carry * BASE
+		end
+		if carry > 0 then out[n + 1] = carry end
+		return trimLimbs(out)
+	end
+	local function subLimbs(a: Digits, b: Digits): Digits
+		local borrow = 0
+		for i = 1, #a do
+			local t = a[i] - (b[i] or 0) - borrow
+			borrow = if t < 0 then 1 else 0
+			a[i] = t + borrow * BASE
+		end
+		assert(borrow == 0, "Exact internal limb underflow")
+		return trimLimbs(a)
+	end
+	local function school(a: Digits, b: Digits): Digits
+		if #a == 0 or #b == 0 then return {} end
+		if #a > #b then a, b = b, a end
+		local out = table.create(#a + #b, 0)
+		for i = 1, #a do
+			local ai, carry = a[i], 0
+			for j = 1, #b do
+				local k = i + j - 1
+				local t = ai * b[j] + out[k] + carry
+				carry = math.floor(t / BASE)
+				out[k] = t - carry * BASE
+			end
+			out[i + #b] = carry
+		end
+		return trimLimbs(out)
+	end
+	local function sliceLimbs(a: Digits, first: number, last: number): Digits
+		last = math.min(last, #a)
+		if first > last then return {} end
+		return trimLimbs(table.move(a, first, last, 1, table.create(last - first + 1)))
+	end
+	local function addShift(out: Digits, a: Digits, shift: number)
+		local carry = 0
+		for i = 1, #a do
+			local k = i + shift
+			local t = out[k] + a[i] + carry
+			carry = if t >= BASE then 1 else 0
+			out[k] = t - carry * BASE
+		end
+		local k = #a + shift + 1
+		while carry > 0 do
+			local t = (out[k] or 0) + carry
+			carry = if t >= BASE then 1 else 0
+			out[k] = t - carry * BASE
+			k += 1
+		end
+	end
+	-- Balanced Karatsuba; schoolbook remains the low-overhead base case.
+	local function karatsuba(a: Digits, b: Digits): Digits
+		local lo, hi = math.min(#a, #b), math.max(#a, #b)
+		if lo < 48 or hi > lo * 2 then return school(a, b) end
+		local half = math.floor(hi / 2)
+		local al, ah = sliceLimbs(a, 1, half), sliceLimbs(a, half + 1, #a)
+		local bl, bh = sliceLimbs(b, 1, half), sliceLimbs(b, half + 1, #b)
+		local z0, z2 = karatsuba(al, bl), karatsuba(ah, bh)
+		local z1 = subLimbs(subLimbs(karatsuba(addLimbs(al, ah), addLimbs(bl, bh)), z0), z2)
+		local out = table.create(#a + #b, 0)
+		addShift(out, z0, 0)
+		addShift(out, z1, half)
+		addShift(out, z2, 2 * half)
+		return trimLimbs(out)
+	end
 	local function mul(a: string, b: string): string
 		if a == "0" or b == "0" then return "0" end
 		if a == "1" then return b end
@@ -7786,18 +7898,7 @@ do
 		guard(#a + #b - 1)
 		local x, y = limbs(a), limbs(b)
 		assert(#x * #y <= WORK, "Exact multiplication work limit exceeded")
-		local out = table.create(#x + #y, 0)
-		for i = 1, #x do
-			local carry = 0
-			for j = 1, #y do
-				local k = i + j - 1
-				local n = x[i] * y[j] + out[k] + carry
-				carry = math.floor(n / BASE)
-				out[k] = n - carry * BASE
-			end
-			out[i + #y] = carry
-		end
-		return encode(out)
+		return encode(karatsuba(x, y))
 	end
 	local function align(a: string, x: number, b: string, y: number): (string, string, number)
 		local scale = math.max(x, y)
@@ -7819,41 +7920,78 @@ do
 		if c == 0 then return "0" end
 		return if c > 0 then render(sa, sub(x, y), scale) else render(sb, sub(y, x), scale)
 	end
-	-- Exact long division, with a faster single-limb divisor kernel.
+	-- Normalized multi-limb long division (Knuth Algorithm D). All products
+	-- are bounded by BASE^2, below the exact integer limit of binary64.
+	local function mulSmall(a: Digits, d: number): Digits
+		local out = table.create(#a + 1)
+		local carry = 0
+		for i = 1, #a do
+			local t = a[i] * d + carry
+			carry = math.floor(t / BASE)
+			out[i] = t - carry * BASE
+		end
+		if carry > 0 then out[#a + 1] = carry end
+		return out
+	end
+	local function divSmall(a: Digits, d: number): (Digits, number)
+		local r = 0
+		for i = #a, 1, -1 do
+			local t = r * BASE + a[i]
+			local q = math.floor(t / d)
+			a[i], r = q, t - q * d
+		end
+		return trimLimbs(a), r
+	end
 	local function divide(a: string, b: string): (string, string)
 		assert(b ~= "0", "Exact division by zero")
 		if b == "1" then return a, "0" end
 		if compare(a, b) < 0 then return "0", a end
-		if #b <= WIDTH then
-			local d = tonumber(b) :: number
-			local x = limbs(a)
-			local r = 0
-			for i = #x, 1, -1 do
-				local n = r * BASE + x[i]
-				local q = math.floor(n / d)
-				x[i] = q
-				r = n - q * d
-			end
-			return encode(x), tostring(r)
+		local x, y = limbs(a), limbs(b)
+		if #y == 1 then
+			local q, r = divSmall(x, y[1])
+			return encode(q), tostring(r)
 		end
-		assert(#a * math.ceil(#b / WIDTH) <= WORK, "Exact division work limit exceeded")
-		local multiples = table.create(10)
-		multiples[1] = "0"
-		for i = 2, 10 do multiples[i] = add(multiples[i - 1], b) end
-		local out = table.create(#a)
-		local r = "0"
-		for i = 1, #a do
-			local digit = string.sub(a, i, i)
-			r = if r == "0" then digit else r .. digit
-			local lo, hi = 0, 9
-			while lo < hi do
-				local mid = math.floor((lo + hi + 1) / 2)
-				if compare(multiples[mid + 1], r) <= 0 then lo = mid else hi = mid - 1 end
+		local n, m = #y, #x - #y
+		assert((m + 1) * n <= WORK, "Exact division work limit exceeded")
+		local d = math.floor(BASE / (y[n] + 1))
+		local u, v = mulSmall(x, d), mulSmall(y, d)
+		u[m + n + 1] = u[m + n + 1] or 0
+		local q = table.create(m + 1, 0)
+		local vn, vn1 = v[n], v[n - 1]
+		for j = m, 0, -1 do
+			local top = u[j + n + 1] * BASE + u[j + n]
+			local digit = math.min(BASE - 1, math.floor(top / vn))
+			local rhat = top - digit * vn
+			while rhat < BASE and digit * vn1 > rhat * BASE + u[j + n - 1] do
+				digit -= 1
+				rhat += vn
 			end
-			out[i] = string.char(48 + lo)
-			if lo > 0 then r = sub(r, multiples[lo + 1]) end
+			local borrow = 0
+			for i = 1, n do
+				local p = digit * v[i] + borrow
+				borrow = math.floor(p / BASE)
+				local t = u[j + i] - (p - borrow * BASE)
+				if t < 0 then t += BASE; borrow += 1 end
+				u[j + i] = t
+			end
+			local topAfter = u[j + n + 1] - borrow
+			if topAfter < 0 then
+				digit -= 1
+				local carry = 0
+				for i = 1, n do
+					local t = u[j + i] + v[i] + carry
+					carry = if t >= BASE then 1 else 0
+					u[j + i] = t - carry * BASE
+				end
+				topAfter += carry
+			end
+			u[j + n + 1] = topAfter
+			q[j + 1] = digit
 		end
-		return strip(table.concat(out)), r
+		local rem = table.move(u, 1, n, 1, table.create(n))
+		local remainder, residue = divSmall(rem, d)
+		assert(residue == 0, "Exact internal division normalization")
+		return encode(q), encode(remainder)
 	end
 	function Exact.new(value: DecimalInput): string return render(parse(value)) end
 	function Exact.add(a: DecimalInput, b: DecimalInput): string return signedAdd(a, b, false) end
@@ -7884,7 +8022,7 @@ do
 		return render(sa * sb, mul(x, y), xs + ys)
 	end
 	-- Truncation toward zero, with an explicit exactness result.
-	function Exact.div(a: DecimalInput, b: DecimalInput, places: number?): (string, boolean)
+	local function decimalDivide(a: DecimalInput, b: DecimalInput, places: number?, mode: string): (string, boolean)
 		local sa, x, xs = parse(a)
 		local sb, y, ys = parse(b)
 		assert(sb ~= 0, "Exact division by zero")
@@ -7902,7 +8040,24 @@ do
 		if shift >= 0 then guard(#x + shift); x ..= string.rep("0", shift)
 		else guard(#y - shift); y ..= string.rep("0", -shift) end
 		local q, r = divide(x, y)
+		if r ~= "0" then
+			local sign = sa * sb
+			local up = mode == "floor" and sign < 0 or mode == "ceil" and sign > 0
+			if mode == "halfEven" or mode == "halfUp" then
+				local c = compare(add(r, r), y)
+				up = c > 0 or (c == 0 and (mode == "halfUp" or (string.byte(q, #q) - 48) % 2 == 1))
+			end
+			if up then q = add(q, "1") end
+		end
 		return render(sa * sb, q, p), r == "0"
+	end
+	function Exact.div(a: DecimalInput, b: DecimalInput, places: number?): (string, boolean)
+		return decimalDivide(a, b, places, "towardZero")
+	end
+	function Exact.divRounded(a: DecimalInput, b: DecimalInput, places: number?, mode: string?): (string, boolean)
+		local rounding = mode or "halfEven"
+		assert(rounding == "towardZero" or rounding == "floor" or rounding == "ceil" or rounding == "halfEven" or rounding == "halfUp", "Invalid rounding mode")
+		return decimalDivide(a, b, places, rounding)
 	end
 	function Exact.divmod(a: DecimalInput, b: DecimalInput): (string, string)
 		local sa, x, xs = parse(a)
@@ -7949,7 +8104,160 @@ do
 		for i = 1, #values do result = Exact.mul(result, values[i]) end
 		return result
 	end
+
+	-- Canonical immutable rationals. Numerator/denominator are signed integer
+	-- strings, denominator strictly positive. Cross-cancellation limits growth.
+	local Rational = {}
+	local token = table.freeze({})
+	type Fraction = {Numerator: string, Denominator: string, _Token: any}
+	type RationalInput = DecimalInput | Fraction
+	Rational.VERSION = 1
+	local function gcd(a: string, b: string): string
+		local steps = 0
+		while b ~= "0" do
+			steps += 1
+			assert(steps <= 20000, "Rational GCD work limit exceeded")
+			local _, r = divide(a, b)
+			a, b = b, r
+		end
+		return a
+	end
+	local function intQuotient(a: string, b: string): string
+		local q, r = divide(a, b)
+		assert(r == "0", "Internal nonintegral quotient")
+		return q
+	end
+	local function fraction(n: string, d: string, sign: number): Fraction
+		assert(d ~= "0", "Rational division by zero")
+		if n == "0" then return table.freeze({Numerator = "0", Denominator = "1", _Token = token}) end
+		local g = gcd(n, d)
+		n, d = intQuotient(n, g), intQuotient(d, g)
+		return table.freeze({Numerator = if sign < 0 then "-" .. n else n, Denominator = d, _Token = token})
+	end
+	local function read(v: RationalInput): Fraction
+		if type(v) == "table" then
+			assert(v._Token == token and table.isfrozen(v), "Expected ApexNum rational")
+			return v
+		end
+		return Rational.new(v)
+	end
+	function Rational.new(n: DecimalInput, d: DecimalInput?): Fraction
+		if type(n) == "string" and d == nil then
+			local slash = string.find(n, "/", 1, true)
+			if slash then n, d = string.sub(n, 1, slash - 1), string.sub(n, slash + 1) end
+		end
+		local sn, x, xs = parse(n)
+		local sd, y, ys = parse(if d == nil then 1 else d)
+		assert(sd ~= 0, "Rational division by zero")
+		if sn == 0 then return fraction("0", "1", 0) end
+		x, y = align(x, xs, y, ys)
+		return fraction(x, y, sn * sd)
+	end
+	local function addRatio(a: RationalInput, b: RationalInput, negate: boolean): Fraction
+		local x, y = read(a), read(b)
+		local g = gcd(x.Denominator, y.Denominator)
+		local dx, dy = intQuotient(x.Denominator, g), intQuotient(y.Denominator, g)
+		local left, right = Exact.mul(x.Numerator, dy), Exact.mul(y.Numerator, dx)
+		local sum = if negate then Exact.sub(left, right) else Exact.add(left, right)
+		return Rational.new(sum, Exact.mul(dx, y.Denominator))
+	end
+	function Rational.add(a: RationalInput, b: RationalInput): Fraction return addRatio(a, b, false) end
+	function Rational.sub(a: RationalInput, b: RationalInput): Fraction return addRatio(a, b, true) end
+	local function productRatio(a: RationalInput, b: RationalInput, inverse: boolean): Fraction
+		local x, y = read(a), read(b)
+		local sn, xn = parse(x.Numerator)
+		local sy, yn = parse(y.Numerator)
+		local xd, yd = x.Denominator, y.Denominator
+		if inverse then
+			assert(sy ~= 0, "Rational division by zero")
+			yn, yd = yd, yn
+		end
+		if sn == 0 or sy == 0 then return fraction("0", "1", 0) end
+		local g1, g2 = gcd(xn, yd), gcd(yn, xd)
+		xn, yd = intQuotient(xn, g1), intQuotient(yd, g1)
+		yn, xd = intQuotient(yn, g2), intQuotient(xd, g2)
+		return fraction(mul(xn, yn), mul(xd, yd), sn * sy)
+	end
+	function Rational.mul(a: RationalInput, b: RationalInput): Fraction return productRatio(a, b, false) end
+	function Rational.div(a: RationalInput, b: RationalInput): Fraction return productRatio(a, b, true) end
+	function Rational.cmp(a: RationalInput, b: RationalInput): number
+		local x, y = read(a), read(b)
+		if x.Denominator == y.Denominator then return Exact.cmp(x.Numerator, y.Numerator) end
+		local g = gcd(x.Denominator, y.Denominator)
+		return Exact.cmp(Exact.mul(x.Numerator, intQuotient(y.Denominator, g)), Exact.mul(y.Numerator, intQuotient(x.Denominator, g)))
+	end
+	function Rational.eq(a: RationalInput, b: RationalInput): boolean
+		local x, y = read(a), read(b)
+		return x.Numerator == y.Numerator and x.Denominator == y.Denominator
+	end
+	function Rational.toString(a: RationalInput): string
+		local x = read(a)
+		return x.Numerator .. "/" .. x.Denominator
+	end
+	function Rational.toDecimal(a: RationalInput, places: number?, mode: string?): (string, boolean)
+		local x = read(a)
+		return Exact.divRounded(x.Numerator, x.Denominator, places, mode)
+	end
+	ApexNum.Rational = table.freeze(Rational)
 	ApexNum.Exact = table.freeze(Exact)
+end
+
+-- Optional 16-byte payload for plain/one-layer AP2 values. No silent
+-- compression of recursive/hyper values; the standard engine remains unchanged.
+do
+	local Compact = {}
+	local MAGIC = 0x41504301
+	Compact.VERSION = 1
+	Compact.BYTES = 16
+	function Compact.pack(input: Input): (buffer?, string?)
+		local x = coerce(input)
+		if x.Rank ~= EMPTY_COORD or x.Count ~= EMPTY_COORD or x.Phase ~= 0 or (x.Layer ~= EMPTY_COORD and x.Layer ~= COORD_1) then return nil, "unsupported-hierarchy" end
+		local ok, reason = ApexNum.validate(x, true)
+		if not ok then return nil, reason end
+		local out = buffer.create(16)
+		buffer.writef64(out, 0, x.Mag)
+		buffer.writeu32(out, 8, MAGIC)
+		buffer.writei8(out, 12, x.Sign)
+		buffer.writeu8(out, 13, x.Flags)
+		buffer.writeu8(out, 14, if x.Layer == COORD_1 then 1 else 0)
+		return out, nil
+	end
+	Compact.new = Compact.pack
+	function Compact.unpack(input: buffer): (Value?, string?)
+		if typeof_(input) ~= "buffer" or buffer.len(input) ~= 16 then return nil, "invalid-size" end
+		if buffer.readu32(input, 8) ~= MAGIC or buffer.readu8(input, 15) ~= 0 then return nil, "invalid-header" end
+		local sign, flags, layer = buffer.readi8(input, 12), buffer.readu8(input, 13), buffer.readu8(input, 14)
+		if sign < -1 or sign > 1 or flags > VALID_FLAG_MASK or layer > 1 then return nil, "invalid-fields" end
+		local mag = buffer.readf64(input, 0)
+		if mag == mag and mag < HUGE and sign ~= 0 and (mag < 1 or (layer == 1 and mag <= 0)) then return nil, "invalid-magnitude" end
+		local x = makeRawTrusted(sign, flags, mag, if layer == 1 then COORD_1 else EMPTY_COORD)
+		local ok, reason = ApexNum.validate(x, true)
+		if not ok then return nil, reason end
+		return x, nil
+	end
+	function Compact.isValid(input: buffer): boolean
+		local x = Compact.unpack(input)
+		return x ~= nil
+	end
+	local function operate(a: buffer, b: buffer, op: (Value, Value) -> Value): (buffer?, string?)
+		local x, ex = Compact.unpack(a)
+		if not x then return nil, ex end
+		local y, ey = Compact.unpack(b)
+		if not y then return nil, ey end
+		return Compact.pack(op(x, y))
+	end
+	function Compact.add(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.add) end
+	function Compact.sub(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.sub) end
+	function Compact.mul(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.mul) end
+	function Compact.div(a: buffer, b: buffer): (buffer?, string?) return operate(a, b, ApexNum.Fast.div) end
+	function Compact.cmp(a: buffer, b: buffer): (number?, string?)
+		local x, ex = Compact.unpack(a)
+		if not x then return nil, ex end
+		local y, ey = Compact.unpack(b)
+		if not y then return nil, ey end
+		return ApexNum.Fast.cmp(x, y), nil
+	end
+	ApexNum.Compact = table.freeze(Compact)
 end
 
 return ApexNum
