@@ -31,10 +31,12 @@ jobs:
         run: '"$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-precision-regression.luau'
       - name: Independent wide-integer oracle
         run: '"$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-exact-oracle.luau'
+      - name: PrecisionCore wide-integer, rational and compact tests
+        run: '"$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-precisioncore.luau'
       - name: Million-case stress (native codegen)
         run: '"$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-million-stress.luau'
-      - name: Compare v2.8.5 baseline and candidate
+      - name: Compare v2.9.0 baseline and candidate
         run: |
-          git show 57f9d56881e47f59230ee576babef886d771002e:ApexNum.luau > tests/ApexNumBaseline.luau
+          git show baea23e70683e7dc793cc6e7c6a93f17d04fd20e:ApexNum.luau > tests/ApexNumBaseline.luau
           "$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-optimization-benchmark.luau
           rm tests/ApexNumBaseline.luau
