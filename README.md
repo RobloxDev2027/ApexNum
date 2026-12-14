@@ -2,17 +2,19 @@
 
 **Recursive large-number mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-2.8.1-blue)
+![Version](https://img.shields.io/badge/version-2.8.2-blue)
+![Benchmark](https://img.shields.io/badge/benchmark-569%2F569_passed-brightgreen)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Storage](https://img.shields.io/badge/storage-AP2-64748b)
 ![Architecture](https://img.shields.io/badge/architecture-TurboCore-64748b)
 
 ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-**Current version:** 2.8.1 (TurboCore) · **API:** 4 · **Storage:** 2
+**Current version:** 2.8.2 (TurboCore) · **API:** 4 · **Storage:** 2
 
 ## Contents
 
+- [Speed verification](#speed-verification)
 - [Features](#features)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -25,6 +27,19 @@ ApexNum is a standalone numerical library designed for incremental games, simula
 - [Validation and diagnostics](#validation-and-diagnostics)
 - [API reference](#api-reference)
 - [Precision and limits](#precision-and-limits)
+
+## Speed verification
+
+The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenarios**, **221/221 exported functions covered**, and **zero failed or uncovered scenarios**.
+
+| Metric | Measured result |
+| --- | ---: |
+| Timed benchmark invocations | 90,852,543 |
+| Samples per scenario | 9 |
+| Elapsed clock | 42.74 s |
+| Execution mode label | Native requested |
+
+See the [speed verification README](benchmarks/README.md) for methodology, latency results, limitations and reproduction instructions. The [benchmark harness](benchmarks/ApexNum-v2.8.2-Function-RTT.server.luau) and [complete CSV](benchmarks/results/v2.8.2-native-requested.csv) are included. These are reported measurements from a single Studio run, not independent certification or a guarantee of timing on other hardware.
 
 ## Features
 
@@ -420,7 +435,7 @@ Run performance tests in an isolated Studio session rather than a live productio
 ```lua
 local report = ApexNum.benchmarkDetailed(10000, 5)
 
-for name, result in pairs(report) do
+for name, result in pairs(report.Results) do
     if type(result) == "table" and type(result.MedianNs) == "number" then
         print(string.format("%s | %.2f ns/op", name, result.MedianNs))
     end
@@ -470,4 +485,4 @@ Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2
 
 ---
 
-**ApexNum · v2.8.1 TurboCore · RobloxDev2027**
+**ApexNum · v2.8.2 TurboCore · RobloxDev2027**
