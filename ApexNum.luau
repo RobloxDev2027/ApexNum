@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.7.0 "TurboCore"
+    ApexNum v2.8.0 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,24 +76,24 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.7.0"
+ApexNum.VERSION = "2.8.0"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
-ApexNum.MATH_VERSION = 6
+ApexNum.MATH_VERSION = 7
 ApexNum.HIERARCHY_VERSION = 2
-ApexNum.STRING_VERSION = 2
+ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "double-double"
-ApexNum.RELEASE_ID = "2026121310"
+ApexNum.RELEASE_ID = "2026121311"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
-ApexNum.PERFORMANCE_VERSION = 19
-ApexNum.MATH_CORRECTNESS_VERSION = 8
-ApexNum.VALIDATION_VERSION = 6
+ApexNum.PERFORMANCE_VERSION = 20
+ApexNum.MATH_CORRECTNESS_VERSION = 9
+ApexNum.VALIDATION_VERSION = 7
 
 local MIN_NORMAL = 2.2250738585072014e-308
 local MAX_SAFE_INTEGER = 9007199254740991
@@ -248,7 +248,7 @@ end
 
 local function snapSafeInteger(x: number): number
 	if isNan(x) or isInf(x) or abs(x) > MAX_SAFE_INTEGER then return x end
-	local nearest = if x >= 0 then floor(x + 0.5) else ceil(x - 0.5)
+	local nearest = math.round(x)
 	local tolerance = max(1, abs(x)) * FLOAT_EPSILON * 4
 	if abs(x - nearest) <= tolerance then return nearest end
 	return x
@@ -1024,6 +1024,7 @@ local VALUE_LOG2_10 = fromNumber(1 / LOG10_2)
 local function fromScientific(mantissa: number, exponent: number): Value
 	if isNan(mantissa) or isNan(exponent) then return makeNaN() end
 	if mantissa == 0 then return makeZero() end
+	if exponent == 0 then return fromNumber(mantissa) end
 	if mantissa == HUGE or mantissa == -HUGE then return makeInfinity(if mantissa < 0 then -1 else 1) end
 	if exponent == HUGE then return makeInfinity(if mantissa < 0 then -1 else 1) end
 	if exponent == -HUGE then return makeZero() end
@@ -1082,7 +1083,13 @@ local function fromScientific(mantissa: number, exponent: number): Value
 end
 
 local function parseCoordExact(text: string): Coord?
-	if text == "_" or text == "" then return EMPTY_COORD end
+	if text == "_" then return EMPTY_COORD end
+	if #text == 0 or sbyte(text,#text) == 44 then return nil end
+	if #text == 1 then
+		local n = sbyte(text,1)-48
+		if n >= 0 and n <= 9 then return coordDirect(n) end
+		return nil
+	end
 
 	local configuredLimit = activeCoordLimbLimit
 	local limit = if configuredLimit == nil then MAX_PARSE_COORD_LIMBS else min(configuredLimit, MAX_PARSE_COORD_LIMBS)
@@ -1140,6 +1147,7 @@ local function parseCoordExact(text: string): Coord?
 		return direct
 	end
 
+	if out[count] > MAX_SAFE_INTEGER or out[count] ~= floor(out[count]) then return nil end
 	local canonical = coordCanonicalizeOwned(out, count)
 	local canonicalLen = #canonical
 	if canonicalLen > 0 and canonical[canonicalLen] ~= floor(canonical[canonicalLen]) then return nil end
@@ -1178,7 +1186,10 @@ local function parseStructuralString(s: string): Value?
 	local count = parseCoordExact(ssub(s, p6 + 1))
 	if layer == nil or rank == nil or count == nil then return makeNaN() end
 	if #rank == 0 and (#count > 0 or phase ~= 0) then return makeNaN() end
-	if #rank > 0 and #count == 0 and phase == 0 then return makeNaN() end
+	if #rank > 0 and (coordCmp(rank,COORD_2) < 0 or (#count == 0 and phase == 0)) then return makeNaN() end
+	if #rank == 0 and #layer > 0 and mag > LOG10_EXP_LIMIT and mag < HUGE and sign ~= 0 then
+		return makeRawTrusted(sign,flags,mag,layer)
+	end
 
 	local out = normalizeValue(makeRawTrusted(sign, flags, mag, layer, rank, count, phase))
 	if out.Sign ~= sign or out.Flags ~= flags or out.Mag ~= mag or out.Phase ~= phase
@@ -1192,13 +1203,13 @@ local function parseString(text: string): Value
 	if typeof_(text) ~= "string" then return makeNaN() end
 	local first = sbyte(text, 1)
 	if not first then return makeNaN() end
-	if first == 65 and ssub(text, 1, 4) == "AP2|" then return parseStructuralString(text) or makeNaN() end
 	local s = text
 	if first <= 32 or sbyte(s, #s) <= 32 then
 		s = trim(s)
 		first = sbyte(s, 1)
 		if not first then return makeNaN() end
 	end
+	if first == 65 then return parseStructuralString(s) or makeNaN() end
 	local start = if first == 45 or first == 43 then 2 else 1
 	local lead = if start == 1 then first else sbyte(s, 2)
 	if not lead then return makeNaN() end
@@ -1227,6 +1238,10 @@ local function parseString(text: string): Value
 	end
 	if lead ~= 46 and (lead < 48 or lead > 57) then return makeNaN() end
 	local last = sbyte(s,#s)
+	if last >= 48 and last <= 57 then
+		local direct = tonumber_(s)
+		if direct and abs(direct) >= 1e-15 and abs(direct) <= MAX_SAFE_INTEGER then return fromNumber(direct) end
+	end
 	if last >= 65 and last <= 122 then
 		local pos = #s
 		while pos > start do
@@ -1243,15 +1258,38 @@ local function parseString(text: string): Value
 	end
 	local e = sfind(s,"e",1,true) or sfind(s,"E",1,true)
 	if e and e > start and e < #s then
-		local man = tonumber_(ssub(s,1,e-1))
-		if man then
+		local head = ssub(s,1,e-1)
+		local man = tonumber_(head)
+		if man and not sfind(head,"E",1,true) then
 			local exponent = ssub(s,e+1)
 			if sfind(exponent,",",1,true) then exponent = sgsub(exponent,",","") end
 			local power = tonumber_(exponent)
-			if power and not sfind(exponent,"[eE]") then return fromScientific(man,power) end
+			if power and abs(power) < HUGE and not sfind(exponent,"[eE]") then
+				if abs(man) < HUGE and (man ~= 0 or #s < 309) then return fromScientific(man,power) end
+			end
 		end
 	end
 	local direct = tonumber_(s)
+	if #s >= 309 and (direct == nil or abs(direct) < MIN_NORMAL or abs(direct) == HUGE) and not sfind(s,",",1,true) then
+		-- Recover the significant digits before converting an oversized decimal to a double.
+		local body,exp = s,0
+		if e then
+			local tail = ssub(s,e+1)
+			local k = tonumber_(tail)
+			if not k or not (abs(k) < HUGE) or sfind(tail,"[eE]") then return makeNaN() end
+			body,exp = ssub(s,1,e-1),k
+		end
+		local digits = ssub(body,start)
+		if sfind(digits,"[^%d.]") or not sfind(digits,"%d") then return makeNaN() end
+		local point = sfind(digits,".",1,true)
+		local whole = if point then point-1 else #digits
+		if point and sfind(digits,".",point+1,true) then return makeNaN() end
+		if point then digits = ssub(digits,1,point-1)..ssub(digits,point+1) end
+		local pos = sfind(digits,"[1-9]")
+		if not pos then return makeZero() end
+		local m = tonumber_(ssub(digits,pos,pos).."."..ssub(digits,pos+1,pos+18))
+		if m then return fromScientific(if first == 45 then -m else m,exp+whole-pos) end
+	end
 	if direct and abs(direct) < HUGE then return fromNumber(direct) end
 	if sfind(s,",",1,true) then
 		local stripped = sgsub(s,",","")
@@ -1296,52 +1334,68 @@ end
 function ApexNum.fromNumber(value: number): Value return fromNumber(value) end
 function ApexNum.fromScientific(mantissa: number, exponent: number): Value return fromScientific(mantissa, exponent) end
 -- Admit only consecutive repeats. Single-use strings never allocate a cache entry.
-local textCache = {last = "", value = nil :: Value?, decimal = "", number = 0}
+local textCache = {last = "", value = nil :: Value?, decimal = "", number = 0, limit = nil :: number?}
 function textCache.read(text: string, borrow: boolean): Value
 	if typeof_(text) ~= "string" then return makeNaN() end
-	if #text > 96 or sbyte(text, 1) == 65 then return parseString(text) end
-	local repeated = textCache.last == text
+	if #text > 4096 or (#text > 96 and sbyte(text,1) ~= 65) then return parseString(text) end
+	local repeated = textCache.last == text and textCache.limit == activeCoordLimbLimit
 	if repeated then
 		local found = textCache.value
 		if found then return if borrow then found else cloneValue(found) end
 	else
-		textCache.last = text
+		textCache.last,textCache.limit = text,activeCoordLimbLimit
 		textCache.value = nil
 	end
 	local x = parseString(text)
-	if repeated and x.Mag == x.Mag then
+	if repeated and x.Mag == x.Mag and #x.Layer+#x.Rank+#x.Count <= 4096 then
 		textCache.value = x
 		if not borrow then return cloneValue(x) end
 	end
 	return x
 end
 
+-- Split a large scientific exponent before native conversion can overflow or underflow.
+function textCache.scientific(value: string, e: number): Value?
+	local power = ssub(value,e+1)
+	local ex = tonumber_(power)
+	if not ex or not (math.abs(ex) > 308 and math.abs(ex) < HUGE) or string.find(power,"e",1,true) or string.find(power,"E",1,true) then return nil end
+	local head = ssub(value,1,e-1)
+	local m = tonumber_(head)
+	if not m or not (math.abs(m) < HUGE) or string.find(head,"E",1,true) then return nil end
+	textCache.last,textCache.value,textCache.limit = value,nil,activeCoordLimbLimit
+	if math.abs(m) >= 1 and math.abs(m) < 1e6 and math.abs(ex) > 330 then
+		local sign = if m < 0 then -1 else 1
+		m = math.abs(m)
+		local shift = if m < 10 then 0 elseif m < 100 then 1 elseif m < 1000 then 2 elseif m < 10000 then 3 elseif m < 100000 then 4 else 5
+		local normalized = m / (10 ^ shift)
+		local lg = (ex+shift) + math.log10(normalized)
+		local flags = if normalized == 1 then 0 else FLAG_APPROXIMATE
+		return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = sign, Mag = math.abs(lg), Flags = if lg < 0 then flags+FLAG_RECIPROCAL else flags, Layer = COORD_1, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
+	end
+	return fromScientific(m,ex)
+end
+
 function ApexNum.fromString(value: string): Value
 	if value == textCache.decimal and value ~= "" then return fromNumber(textCache.number) end
-	if textCache.last == value and textCache.value then return cloneValue(textCache.value) end
+	if textCache.last == value and textCache.value and textCache.limit == activeCoordLimbLimit then return cloneValue(textCache.value) end
 	if type(value) ~= "string" then return makeNaN() end
 	local first = string.byte(value,1)
 	if first and first >= 43 and first <= 57 then
-		local e = string.find(value,"e",1,true) or string.find(value,"E",1,true)
-		if not e then
-			local n = tonumber(value)
-			if n and math.abs(n) < HUGE then
-				if #value <= 96 then textCache.decimal, textCache.number = value, n end
-				if n >= 1 and n < EXP_LIMIT then
-					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = 1, Mag = n, Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
-				end
-				return fromNumber(n)
+		if #value >= 5 and #value <= 96 and value ~= textCache.last then
+			local e = string.find(value,"e",1,true)
+			if e and #value-e >= 3 then
+				local x = textCache.scientific(value,e)
+				if x then return x end
 			end
-		elseif e > 1 and #value <= 96 and value ~= textCache.last then
-			local power = ssub(value,e+1)
-			local ex = tonumber_(power)
-			if ex and not sfind(power,"[eE]") then
-				local m = tonumber_(ssub(value,1,e-1))
-				if m then
-					textCache.last, textCache.value = value, nil
-					return fromScientific(m,ex)
-				end
-			end
+		end
+		local n = tonumber(value)
+		if n and math.abs(n) >= 1 and math.abs(n) <= MAX_SAFE_INTEGER then
+			if #value <= 96 then textCache.decimal,textCache.number = value,n end
+			return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if n < 0 then -1 else 1, Mag = math.abs(n), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
+		end
+		if n and #value <= 96 and math.abs(n) < HUGE and (math.abs(n) >= 1e-15 and math.abs(n) < 1 or not string.find(value,"e",1,true) and not string.find(value,"E",1,true)) then
+			textCache.decimal,textCache.number = value,n
+			return fromNumber(n)
 		end
 	end
 	return textCache.read(value, false)
@@ -1918,7 +1972,7 @@ local function toFiniteNumberOrNil(x: Value): number?
 		local remaining = ln
 		while remaining > 0 do
 			if result > MAX_NATIVE_EXP then return nil end
-			result = 10 ^ result
+			result = if result == MAX_NATIVE_EXP then 1.7976931348623157e308 else 10 ^ result
 			if isInf(result) then return nil end
 			remaining -= 1
 		end
@@ -3422,6 +3476,7 @@ local function logGammaNative(z: number): number
 	if z == HUGE then return HUGE end
 	if z == -HUGE then return 0 / 0 end
 	if z <= 0 and z == floor(z) then return HUGE end
+	if abs(z) < 1e-16 then return -math.log(abs(z)) end
 	if z < 0.5 then
 		return math.log(math.pi) - math.log(abs(sinPi(z))) - logGammaNative(1 - z)
 	end
@@ -3440,6 +3495,7 @@ function ApexNum.logGamma(value: Input): Value
 		if isNan(n) or n == -HUGE then return makeNaN() end
 		if n == HUGE then return makeInfinity(1) end
 		if n <= 0 and n == floor(n) then return makeInfinity(1) end
+		if n >= 1e305 then return ApexNum.logGamma(fromNumber(n)) end
 		local lg = logGammaNative(n)
 		if isNan(lg) then return makeNaN() end
 		return fromNumber(lg)
@@ -3450,7 +3506,7 @@ function ApexNum.logGamma(value: Input): Value
 	if x.Mag == HUGE then return if x.Sign > 0 then makeInfinity(1) else makeNaN() end
 
 	local n = toFiniteNumberOrNil(x)
-	if n ~= nil then
+	if n ~= nil and n < 1e305 and (n == 0 or abs(n) >= MIN_NORMAL) then
 		if n <= 0 and n == floor(n) then
 			if isApproximateTrusted(x) then return makeNaN() end
 			return makeInfinity(1)
@@ -3501,6 +3557,8 @@ function ApexNum.gamma(value: Input): Value
 		if isNan(n) or n == -HUGE then return makeNaN() end
 		if n == HUGE then return makeInfinity(1) end
 		if n <= 0 and n == floor(n) then return makeNaN() end
+		if n >= 1e305 then return ApexNum.exp(ApexNum.logGamma(n)) end
+		if abs(n) < 1e-16 then return withApprox(ApexNum.recip(fromNumber(n))) end
 		local lg = logGammaNative(n)
 		if isNan(lg) then return makeNaN() end
 		if lg < 709.782712893384 then
@@ -3520,8 +3578,10 @@ function ApexNum.gamma(value: Input): Value
 	if x.Mag == HUGE then return if x.Sign > 0 then makeInfinity(1) else makeNaN() end
 
 	local n = toFiniteNumberOrNil(x)
-	if n ~= nil then
+	if n ~= nil and n < 1e305 then
 		if n <= 0 and n == floor(n) then return makeNaN() end
+		if n >= 1 and n <= 171 and n == floor(n) then return withApproxFrom1(ApexNum.factorial(n-1),x) end
+		if abs(n) < 1e-16 then return withApprox(ApexNum.recip(x)) end
 		local lg = logGammaNative(n)
 		local out = withApproxFrom1(ApexNum.exp(lg), x)
 		if n < 0 and sinPi(n) < 0 then out = negTrusted(out) end
@@ -3657,6 +3717,7 @@ function ApexNum.iteratedLog(value: Input, times: number, base: Input?): Value
 	if times == 0 then return cloneValue(coerce(value)) end
 	local actualBase: Input = base or 10
 	local out = coerce(value)
+	if actualBase == 10 and out.Mag == HUGE and out.Sign > 0 then return cloneValue(out) end
 
 	if typeof_(actualBase) == "number" and (actualBase :: number) == 10
 		and out.Sign > 0 and not isReciprocalTrusted(out) and hasHyperTrusted(out)
@@ -4455,6 +4516,7 @@ local function f64Text(x: number): string
 	if isNan(x) then return "NaN" end
 	if x == HUGE then return "Infinity" end
 	if x == -HUGE then return "-Infinity" end
+	if abs(x) < 1e16 and x == floor(x) then return if x == 0 then "0" else tostring_(x) end
 	local text = sformat("%.17g", x)
 	local p = sfind(text, "e+", 1, true)
 	if p ~= nil then
@@ -4558,7 +4620,12 @@ end
 
 function ApexNum.toString(value: any): string
 	if isNestedHyperValue(value) then return formatNestedExpression(value :: NestedHyper, 0) end
-	if typeof_(value) == "number" then return f64Text(value :: number) end
+	if typeof_(value) == "number" then
+		local n = value :: number
+		if n == 0 then return "0" end
+		if abs(n) < HUGE then return tostring_(n) end
+		return f64Text(n)
+	end
 	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 	local mag = x.Mag
 	if isNan(mag) then return "NaN" end
@@ -4566,9 +4633,12 @@ function ApexNum.toString(value: any): string
 	if mag == HUGE then return if x.Sign < 0 then "-Infinity" else "Infinity" end
 
 	if x.Flags == 0 and #x.Layer == 0 and #x.Rank == 0 and x.Phase == 0 then
-		return f64Text(x.Sign * mag)
+		return tostring_(x.Sign * mag)
 	end
 
+	if x.Rank == EMPTY_COORD and x.Count == EMPTY_COORD and x.Phase == 0 then
+		return (if x.Sign < 0 then "AP2|-1|" else "AP2|1|") .. tostring_(x.Flags) .. "|" .. f64Text(mag) .. "|0|" .. coordExactText(x.Layer) .. "|_|_"
+	end
 	return tconcat({
 		"AP2",
 		tostring_(x.Sign),
@@ -7012,6 +7082,18 @@ do
 
 	function ApexNum.fromStringInto(target: Value, text: string): Value
 		if text == textCache.decimal and text ~= "" then return ApexNum.fromNumberInto(target,textCache.number) end
+		if textCache.last == text and textCache.value and textCache.limit == activeCoordLimbLimit then return assignInto(target,textCache.value) end
+		if type(text) == "string" and sbyte(text,1) ~= 65 then
+			if #text >= 5 and #text <= 96 and text ~= textCache.last then
+				local e = string.find(text,"e",1,true)
+				if e and #text-e >= 3 then
+					local x = textCache.scientific(text,e)
+					if x then return assignInto(target,x) end
+				end
+			end
+			local n = tonumber(text)
+			if n and math.abs(n) >= 1e-15 and math.abs(n) <= MAX_SAFE_INTEGER then return ApexNum.fromNumberInto(target,n) end
+		end
 		return assignInto(target, textCache.read(text, true))
 	end
 
