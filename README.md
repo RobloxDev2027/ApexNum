@@ -2,7 +2,7 @@
 
 **Recursive large-number mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-2.8.3-blue)
+![Version](https://img.shields.io/badge/version-2.8.4-blue)
 ![Benchmark](https://img.shields.io/badge/v2.8.2_benchmark-569%2F569_passed-brightgreen)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Storage](https://img.shields.io/badge/storage-AP2-64748b)
@@ -10,11 +10,12 @@
 
 ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-**Current version:** 2.8.3 (TurboCore) · **API:** 4 · **Storage:** 2
+**Current version:** 2.8.4 (TurboCore) · **API:** 4 · **Storage:** 2
 
 ## Contents
 
 - [Speed verification](#speed-verification)
+- [v2.8.4 math correctness update](#v284-math-correctness-update)
 - [v2.8.3 precision update](#v283-precision-update)
 - [Features](#features)
 - [Installation](#installation)
@@ -31,7 +32,7 @@ ApexNum is a standalone numerical library designed for incremental games, simula
 
 ## Speed verification
 
-The speed results below are historical v2.8.2 measurements; they have not been re-measured for v2.8.3.
+The speed results below are historical v2.8.2 measurements; they have not been re-measured for v2.8.4.
 
 The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenarios**, **221/221 exported functions covered**, and **zero failed or uncovered scenarios**.
 
@@ -43,6 +44,17 @@ The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenario
 | Execution mode label | Native requested |
 
 See the [speed verification README](benchmarks/README.md) for methodology, latency results, limitations and reproduction instructions. The [benchmark harness](benchmarks/ApexNum-v2.8.2-Function-RTT.server.luau) and [complete CSV](benchmarks/results/v2.8.2-native-requested.csv) are included. These are reported measurements from a single Studio run, not independent certification or a guarantee of timing on other hardware.
+
+## v2.8.4 math correctness update
+
+- Scientific constructors no longer snap legitimate fractional values to nearby integers.
+- The non-native mixed-sign `sum()` fallback groups equal represented magnitudes before cancellation. `mean()` uses the same fallback. For example, `ApexNum.sum({"1e1000", 1, "-1e1000"})` returns 1. Mixed-sign fallback uses O(n) temporary storage and O(n log n) sorting; same-sign fallback does not sort.
+- Convex interpolation avoids unnecessary catastrophic cancellation and preserves the original native interpolation weight near an endpoint.
+- `ln(0)`, `log2(0)` and `log10(0)` now return negative infinity (including applicable Fast methods). General `log(0, base)` returns the signed limit; negative inputs, nonpositive bases, base 1 and infinite bases are invalid.
+- Layered multiplication/division fast paths detect rounded logarithmic additions and propagate approximation metadata. Integer power overflow checks now use absolute magnitude.
+- The [verified math workflow](https://github.com/RobloxDev2027/ApexNum/actions/runs/49240551969) passed 77/77 checks plus 150,000 deterministic arithmetic assertions in each of interpreted and native-codegen execution. Studio-specific timing and the original 222-case Studio suite have not been rerun.
+
+API 4 and AP2 storage are unchanged. This is still an extended-range floating-point library, not a digit-exact arbitrary-precision engine. Chained binary operations such as `sub(add("1e1000", 1), "1e1000")` may lose the unit; use one `sum()` call for represented equal-and-opposite cancellation. A single logarithmic magnitude still limits significant-digit precision at very large exponents.
 
 ## v2.8.3 precision update
 
@@ -497,4 +509,4 @@ Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2
 
 ---
 
-**ApexNum · v2.8.3 TurboCore · RobloxDev2027**
+**ApexNum · v2.8.4 TurboCore · RobloxDev2027**
