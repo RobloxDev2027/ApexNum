@@ -7680,6 +7680,7 @@ ApexNum.NEGATIVE_INFINITY = freezeConstant(makeInfinity(-1))
 
 -- Exact finite decimals, isolated from the existing layered AP2 representation.
 do
+	local function installExact()
 	local Exact = {}
 	type DecimalInput = string | number
 	type Digits = {number}
@@ -8108,8 +8109,8 @@ do
 	-- Canonical immutable rationals. Numerator/denominator are signed integer
 	-- strings, denominator strictly positive. Cross-cancellation limits growth.
 	local Rational = {}
-	local token = table.freeze({})
-	type Fraction = {Numerator: string, Denominator: string, _Token: any}
+	local issued: {[any]: boolean} = setmetatable({}, {__mode = "k"})
+	type Fraction = {Numerator: string, Denominator: string}
 	type RationalInput = DecimalInput | Fraction
 	Rational.VERSION = 1
 	local function gcd(a: string, b: string): string
@@ -8129,14 +8130,18 @@ do
 	end
 	local function fraction(n: string, d: string, sign: number): Fraction
 		assert(d ~= "0", "Rational division by zero")
-		if n == "0" then return table.freeze({Numerator = "0", Denominator = "1", _Token = token}) end
-		local g = gcd(n, d)
-		n, d = intQuotient(n, g), intQuotient(d, g)
-		return table.freeze({Numerator = if sign < 0 then "-" .. n else n, Denominator = d, _Token = token})
+		if n == "0" then d = "1" else
+			local g = gcd(n, d)
+			n, d = intQuotient(n, g), intQuotient(d, g)
+		end
+		guard(math.max(#n, #d))
+		local out = table.freeze({Numerator = if sign < 0 and n ~= "0" then "-" .. n else n, Denominator = d})
+		issued[out] = true
+		return out
 	end
 	local function read(v: RationalInput): Fraction
 		if type(v) == "table" then
-			assert(v._Token == token and table.isfrozen(v), "Expected ApexNum rational")
+			assert(issued[v] == true, "Expected ApexNum rational")
 			return v
 		end
 		return Rational.new(v)
@@ -8200,6 +8205,8 @@ do
 	end
 	ApexNum.Rational = table.freeze(Rational)
 	ApexNum.Exact = table.freeze(Exact)
+	end
+	installExact()
 end
 
 -- Optional 16-byte payload for plain/one-layer AP2 values. No silent
