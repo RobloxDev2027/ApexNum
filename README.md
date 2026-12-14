@@ -2,14 +2,14 @@
 
 **Recursive large-number mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-2.8.0-blue)
+![Version](https://img.shields.io/badge/version-2.8.1-blue)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Storage](https://img.shields.io/badge/storage-AP2-64748b)
 ![Architecture](https://img.shields.io/badge/architecture-TurboCore-64748b)
 
 ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-**Current version:** 2.8.0 (TurboCore) · **API:** 4 · **Storage:** 2
+**Current version:** 2.8.1 (TurboCore) · **API:** 4 · **Storage:** 2
 
 ## Contents
 
@@ -470,4 +470,4 @@ Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2
 
 ---
 
-**ApexNum · v2.8.0 TurboCore · RobloxDev2027**
+**ApexNum · v2.8.1 TurboCore · RobloxDev2027**
