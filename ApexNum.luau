@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v3.0.0 "PrecisionCore"
+    ApexNum v3.2.0 "PrecisionCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,7 +76,7 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "3.0.0"
+ApexNum.VERSION = "3.2.0"
 ApexNum.API_VERSION = 5
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
@@ -85,16 +85,16 @@ ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "layered-f64"
-ApexNum.RELEASE_ID = "2026121318"
+ApexNum.RELEASE_ID = "2026121401"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false -- standard AP2 values remain buffer-free
 ApexNum.HAS_COMPACT_BUFFERS = true
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
-ApexNum.PERFORMANCE_VERSION = 23
-ApexNum.MATH_CORRECTNESS_VERSION = 16
-ApexNum.VALIDATION_VERSION = 7
+ApexNum.PERFORMANCE_VERSION = 24
+ApexNum.MATH_CORRECTNESS_VERSION = 17
+ApexNum.VALIDATION_VERSION = 8
 
 local MIN_NORMAL = 2.2250738585072014e-308
 local MAX_SAFE_INTEGER = 9007199254740991
@@ -1513,7 +1513,7 @@ function ApexNum.promoteMany(value: Input, timesValue: number, magnitude: number
 	if isNan(m) or m <= 0 then return makeNaN() end
 
 	local newLength = #baseCoord + times - 1
-	if activeCoordLimbLimit ~= nil and newLength > activeCoordLimbLimit then
+	if newLength > MAX_PARSE_COORD_LIMBS or (activeCoordLimbLimit ~= nil and newLength > activeCoordLimbLimit) then
 		return makeNaN()
 	end
 
@@ -1970,8 +1970,9 @@ end
 function ApexNum.recip(value: Input): Value
 	if typeof_(value) == "number" then
 		local n = value :: number
+		if n == 0 then return makeInfinity(1) end
 		local inverse = 1 / n
-		if n ~= 0 and (abs(inverse) == HUGE or (abs(inverse) < MIN_NORMAL and abs(n) < HUGE)) then return recipTrustedValue(fromNumber(n)) end
+		if abs(inverse) == HUGE or (abs(inverse) < MIN_NORMAL and abs(n) < HUGE) then return recipTrustedValue(fromNumber(n)) end
 		return fromNumber(inverse)
 	end
 	if isApexValue(value) then return recipTrustedValue(value :: Value) end
@@ -2723,6 +2724,10 @@ function ApexNum.div(a: Input, b: Input): Value
 	if ta == "number" and tb == "number" then
 		local ax = a :: number
 		local bx = b :: number
+		if bx == 0 then
+			if ax == 0 or isNan(ax) then return makeNaN() end
+			return makeInfinity(if ax < 0 then -1 else 1)
+		end
 		local quotient = ax / bx
 		if (abs(quotient) >= MIN_NORMAL and abs(quotient) < HUGE) or ax == 0 or bx == 0 or quotient ~= quotient or abs(ax) == HUGE or abs(bx) == HUGE then return fromNumber(quotient) end
 		return divTrusted(fromNumber(ax), fromNumber(bx))
@@ -2980,8 +2985,11 @@ function ApexNum.cbrt(value: Input): Value
 		return fromNumber(cubeRoot(n))
 	end
 	if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
-		local e = x.Mag * (1/3)
-		if e > 308 and e < EXP_LIMIT and x.Mag < EXP_LIMIT then return makeRawTrusted(x.Sign,x.Flags,e,COORD_1) end
+		local e = x.Mag / 3
+		if e > 308 and e < EXP_LIMIT and x.Mag < EXP_LIMIT then
+			local flags = if x.Mag % 3 == 0 and x.Mag == floor(x.Mag) then x.Flags else bor(x.Flags,FLAG_APPROXIMATE)
+			return makeRawTrusted(x.Sign,flags,e,COORD_1)
+		end
 	end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil and (n == 0 or abs(n) >= MIN_NORMAL) then
@@ -3450,6 +3458,11 @@ function ApexNum.log1p(value: Input): Value
 	if x.Mag == HUGE then return if x.Sign > 0 then makeInfinity(1) else makeNaN() end
 
 	if isReciprocalTrusted(x) and #x.Layer > 0 and (x.Layer ~= COORD_1 or x.Mag >= 308) then return withApprox(cloneValue(x)) end
+	-- Near -1 use the retained reciprocal denominator directly instead of
+	-- subtracting a rounded reciprocal from 1.
+	if x.Sign < 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and isReciprocalTrusted(x) and x.Mag > 1 and x.Mag < 2 then
+		return withApproxFrom1(fromNumber(math.log((x.Mag - 1) / x.Mag)), x)
+	end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil then return withApproxFrom1(fromNumber(log1pStable(n)), x) end
 
@@ -6384,6 +6397,7 @@ do
 				else return nil end
 			else return nil end
 			local nextTotal = total + n
+			if not (math.abs(nextTotal) < HUGE) then return nil end
 			if math.abs(total) >= math.abs(n) then correction += (total-nextTotal)+n else correction += (n-nextTotal)+total end
 			total = nextTotal
 		end
@@ -6408,7 +6422,8 @@ do
 				else return nil end
 			else return nil end
 			local product = total*n
-			if math.abs(product) < MIN_NORMAL and total ~= 0 and n ~= 0 then return nil end
+			local magnitude = math.abs(product)
+			if not (magnitude < HUGE) or (magnitude < MIN_NORMAL and total ~= 0 and n ~= 0) then return nil end
 			total = product
 		end
 		if math.abs(total) < HUGE then return total end
@@ -6542,7 +6557,7 @@ function ApexNum.geometricMean(values: {Input}): Value
 			if result >= MIN_NORMAL and result < HUGE then return fromNumber(result) end
 		end
 	end
-	local logSum = makeZero()
+	local terms: {Input} = tcreate(#values)
 	local hasZero = false
 	local hasInfinity = false
 	for i = 1, #values do
@@ -6553,13 +6568,13 @@ function ApexNum.geometricMean(values: {Input}): Value
 		elseif x.Mag == HUGE then
 			hasInfinity = true
 		else
-			logSum = addTrusted(logSum, ApexNum.ln(x), false)
+			terms[#terms+1] = ApexNum.ln(x)
 		end
 	end
 	if hasZero and hasInfinity then return makeNaN() end
 	if hasZero then return makeZero() end
 	if hasInfinity then return makeInfinity(1) end
-	return ApexNum.exp(ApexNum.div(logSum, #values))
+	return ApexNum.exp(ApexNum.div(ApexNum.sum(terms), #values))
 end
 
 function ApexNum.harmonicMean(values: {Input}): Value
@@ -6578,7 +6593,7 @@ function ApexNum.harmonicMean(values: {Input}): Value
 			if result >= MIN_NORMAL and result < HUGE then return fromNumber(result) end
 		end
 	end
-	local reciprocalSum = makeZero()
+	local terms: {Input} = tcreate(#values)
 	local allInfinite = true
 	local infiniteSign = 0
 	for i = 1, #values do
@@ -6593,8 +6608,9 @@ function ApexNum.harmonicMean(values: {Input}): Value
 		else
 			allInfinite = false
 		end
-		reciprocalSum = addTrusted(reciprocalSum, ApexNum.recip(x), false)
+		terms[i] = recipTrustedValue(x)
 	end
+	local reciprocalSum = ApexNum.sum(terms)
 	if reciprocalSum.Sign == 0 then
 		if allInfinite and (infiniteSign == 1 or infiniteSign == -1) then
 			return makeInfinity(infiniteSign)
@@ -7643,7 +7659,7 @@ function ApexNum.getReleaseInfo(): {[string]: any}
 		UsesTableValues = true,
 		UsesBuffers = false,
 		CompactBuffers = true,
-		ExactArithmeticVersion = 2,
+		ExactArithmeticVersion = 3,
 		RationalArithmetic = true,
 		CopyOnWriteCoordinates = true,
 		FrozenCoordinates = true,
@@ -7701,7 +7717,7 @@ do
 	type DecimalInput = string | number
 	type Digits = {number}
 	local BASE, WIDTH, LIMIT, WORK = 10000000, 7, 10000, 2000000
-	Exact.VERSION = 2
+	Exact.VERSION = 3
 	Exact.KARATSUBA_THRESHOLD = 48
 	Exact.MAX_DIGITS = LIMIT
 	Exact.MAX_LIMB_PRODUCTS = WORK
@@ -7735,6 +7751,14 @@ do
 		local sign, first = 1, 1
 		local lead = string.byte(text, 1)
 		if lead == 45 then sign, first = -1, 2 elseif lead == 43 then first = 2 end
+		-- Integer-only input can be validated by a linear native pattern scan.
+		-- No tonumber conversion of the complete coefficient.
+		if first <= n and not string.find(text, "[^0-9]", first) then
+			guard(n - first + 1)
+			local nonzero = string.find(text, "[1-9]", first)
+			if not nonzero then return 0, "0", 0 end
+			return sign, if nonzero == 1 then text else string.sub(text, nonzero), 0
+		end
 		local point, expPos, digitCount, firstNonzero = 0, n + 1, 0, 0
 		for i = first, n do
 			local c = string.byte(text, i)
@@ -7807,7 +7831,33 @@ do
 		if #a ~= #b then return if #a < #b then -1 else 1 end
 		return if a == b then 0 elseif a < b then -1 else 1
 	end
+	-- Carry/borrow over a single 7-digit limb. Most increments preserve the
+	-- untouched prefix as a string, avoiding full limb decode/encode.
+	local function offsetSmall(a: string, delta: number): string
+		local stop = #a
+		local parts = {}
+		while stop > 0 and delta ~= 0 do
+			local first = math.max(1, stop - WIDTH + 1)
+			local v = (tonumber(string.sub(a, first, stop)) :: number) + delta
+			if first == 1 then
+				assert(v >= 0, "Exact internal offset underflow")
+				parts[#parts+1] = string.format("%.0f", v)
+				stop, delta = 0, 0
+			else
+				delta = if v >= BASE then 1 elseif v < 0 then -1 else 0
+				parts[#parts+1] = string.format("%07d", v - delta * BASE)
+				stop = first - 1
+			end
+		end
+		local out = table.create(#parts + 1)
+		out[1] = string.sub(a, 1, stop)
+		for i = #parts, 1, -1 do out[#out+1] = parts[i] end
+		return strip(table.concat(out))
+	end
 	local function add(a: string, b: string): string
+		if #a < #b then a,b=b,a end
+		if #a <= 14 then return string.format("%.0f", (tonumber(a) :: number) + (tonumber(b) :: number)) end
+		if #b <= WIDTH then return offsetSmall(a, tonumber(b) :: number) end
 		local x, y = limbs(a), limbs(b)
 		local size = math.max(#x, #y)
 		local result = table.create(size + 1)
@@ -7821,6 +7871,9 @@ do
 		return encode(result)
 	end
 	local function sub(a: string, b: string): string
+		if a == b then return "0" end
+		if #a <= 14 then return string.format("%.0f", (tonumber(a) :: number) - (tonumber(b) :: number)) end
+		if #b <= WIDTH then return offsetSmall(a, -(tonumber(b) :: number)) end
 		local x, y = limbs(a), limbs(b)
 		local borrow = 0
 		for i = 1, #x do
@@ -7913,6 +7966,8 @@ do
 		if a == "1" then return b end
 		if b == "1" then return a end
 		guard(#a + #b - 1)
+		-- At most 15 decimal product digits: all integer results are below 2^53.
+		if #a + #b <= 15 then return string.format("%.0f", (tonumber(a) :: number) * (tonumber(b) :: number)) end
 		local x, y = limbs(a), limbs(b)
 		assert(#x * #y <= WORK, "Exact multiplication work limit exceeded")
 		return encode(karatsuba(x, y))
@@ -7963,6 +8018,12 @@ do
 		assert(b ~= "0", "Exact division by zero")
 		if b == "1" then return a, "0" end
 		if compare(a, b) < 0 then return "0", a end
+		if #a <= 14 then
+			local x,y = tonumber(a) :: number,tonumber(b) :: number
+			local rem = math.fmod(x,y)
+			local q = math.floor((x-rem)/y + 0.5)
+			return string.format("%.0f",q),string.format("%.0f",rem)
+		end
 		local x, y = limbs(a), limbs(b)
 		if #y == 1 then
 			local q, r = divSmall(x, y[1])
@@ -8152,6 +8213,45 @@ do
 		end
 		return result
 	end
+	-- Convert the actual IEEE-754 binary64 value, not its shortest display
+	-- decimal. frexp extracts the exact 53-bit significand.
+	function Exact.fromBinary64(value: number): string
+		assert(type(value) == "number" and value == value and math.abs(value) < math.huge, "Expected finite binary64 number")
+		if value == 0 then return "0" end
+		local m,e = math.frexp(math.abs(value))
+		local coefficient = m * 9007199254740992
+		e -= 53
+		while coefficient % 2 == 0 and e < 0 do
+			coefficient *= 0.5
+			e += 1
+		end
+		local digits = string.format("%.0f",coefficient)
+		if e >= 0 then return render(if value < 0 then -1 else 1,mul(digits,Exact.pow(2,e)),0) end
+		return render(if value < 0 then -1 else 1,mul(digits,Exact.pow(5,-e)),-e)
+	end
+	function Exact.quantize(value: DecimalInput, places: number, mode: string?): (string, boolean)
+		return Exact.divRounded(value,1,places,mode)
+	end
+	function Exact.fma(a: DecimalInput,b: DecimalInput,c: DecimalInput): string
+		return Exact.add(Exact.mul(a,b),c)
+	end
+	function Exact.factorial(n: number): string
+		assert(type(n) == "number" and n >= 0 and n <= 10000 and n == math.floor(n),"Expected bounded nonnegative integer")
+		local value: Digits = {1}
+		for i=2,n do
+			local carry = 0
+			for j=1,#value do
+				local t = value[j]*i+carry
+				carry = math.floor(t/BASE)
+				value[j] = t-carry*BASE
+			end
+			if carry > 0 then value[#value+1] = carry end
+			guard((#value-1)*WIDTH+1)
+		end
+		local result = encode(value)
+		guard(#result)
+		return result
+	end
 	function Exact.sum(values: {DecimalInput}): string
 		local result = "0"
 		for i = 1, #values do result = Exact.add(result, values[i]) end
@@ -8325,7 +8425,13 @@ do
 		local sign, flags, layer = buffer.readi8(input, 12), buffer.readu8(input, 13), buffer.readu8(input, 14)
 		if sign < -1 or sign > 1 or flags > VALID_FLAG_MASK or layer > 1 then return nil, "invalid-fields" end
 		local mag = buffer.readf64(input, 0)
-		if mag == mag and mag < HUGE and sign ~= 0 and (mag < 1 or (layer == 1 and mag <= 0)) then return nil, "invalid-magnitude" end
+		if mag == mag and mag < HUGE and sign ~= 0 then
+			if layer == 1 then
+				if mag <= LOG10_EXP_LIMIT then return nil, "noncanonical-layer" end
+			elseif mag < 1 or (mag >= EXP_LIMIT and (mag > MAX_SAFE_INTEGER or mag ~= floor(mag))) then
+				return nil, "invalid-magnitude"
+			end
+		end
 		local x = makeRawTrusted(sign, flags, mag, if layer == 1 then COORD_1 else EMPTY_COORD)
 		local ok, reason = ApexNum.validate(x, true)
 		if not ok then return nil, reason end
