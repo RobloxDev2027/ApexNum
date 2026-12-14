@@ -3,8 +3,9 @@ on:
   push:
     branches:
       - 'bench/v*'
+      - 'fix/v3*'
     paths:
-      - 'benchmarks/ApexNum-v2.9.0-Function-RTT.server.luau'
+      - 'benchmarks/ApexNum-v3.0.0-Function-RTT.server.luau'
       - '.github/workflows/full-function-benchmark.yml'
   workflow_dispatch:
 permissions:
@@ -24,20 +25,20 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          sed 's/local TOTAL_ITERATIONS = 100000/local TOTAL_ITERATIONS = 1000/' benchmarks/ApexNum-v2.9.0-Function-RTT.server.luau > benchmarks/SpeedSmoke.luau
+          sed 's/local TOTAL_ITERATIONS = 100000/local TOTAL_ITERATIONS = 1000/' benchmarks/ApexNum-v3.0.0-Function-RTT.server.luau > benchmarks/SpeedSmoke.luau
           "$RUNNER_TEMP/luau/luau" --codegen benchmarks/SpeedSmoke.luau | tee smoke.log
           rm benchmarks/SpeedSmoke.luau
       - name: Full native speed and sampled heap
         shell: bash
         run: |
           set -o pipefail
-          "$RUNNER_TEMP/luau/luau" --codegen benchmarks/ApexNum-v2.9.0-Function-RTT.server.luau | tee benchmark.log
+          "$RUNNER_TEMP/luau/luau" --codegen benchmarks/ApexNum-v3.0.0-Function-RTT.server.luau | tee benchmark.log
           awk '/=== CSV BEGIN ===/{flag=1;next}/=== CSV END ===/{flag=0}flag' benchmark.log > benchmark.csv
       - name: Upload logs and CSV
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ApexNum-v2.9.0-speed
+          name: ApexNum-v3.0.0-speed
           path: |
             smoke.log
             benchmark.log
