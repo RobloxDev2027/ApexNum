@@ -40,6 +40,15 @@ local function Cases(Apex)
 		{"fastLayeredSubNumber", 150000, function() return Apex.Fast.subNumber(value, 2) end},
 		{"fastLayeredMulNumber", 150000, function() return Apex.Fast.mulNumber(value, 2) end},
 		{"fastLayeredDivNumber", 150000, function() return Apex.Fast.divNumber(value, 2) end},
+		{"exactSmallAdd", 50000, function() return E.add(123456,789) end},
+		{"exactSmallSub", 50000, function() return E.sub(123456,789) end},
+		{"exactSmallMul", 50000, function() return E.mul(123456,789) end},
+		{"exactSmallDivmod", 50000, function() return E.divmod(123456,789) end},
+		{"exactCarry1000", 500, function() return E.add(string.rep("9",1000),1) end},
+		{"exactBorrow1000", 500, function() return E.sub(large,1) end},
+		{"fastLnNative", 150000, function() return Apex.Fast.ln(native[12]) end},
+		{"harmonicMeanBoxed", 20000, function() return Apex.harmonicMean(native) end},
+		{"geometricMeanBoxed", 20000, function() return Apex.geometricMean(native) end},
 		{"exactAdd1000Digits", 250, function() return E.add(large,1) end},
 		{"exactSub1000Digits", 250, function() return E.sub(largePlus,large) end},
 		{"exactParse1000Digits", 250, function() return E.new(large) end},
@@ -102,6 +111,10 @@ local R,C = New.Rational, New.Compact
 local f,g=R.new("1/3"),R.new("2/7")
 local a,b=assert(C.new(123456)),assert(C.new(789))
 for _, case in ipairs({
+	{"exactBinary64Conversion", 10000, function() return E.fromBinary64(0.1) end},
+	{"exactQuantize", 10000, function() return E.quantize("12345.67895",4,"halfEven") end},
+	{"exactFMA", 10000, function() return E.fma("12.345","67.89","0.125") end},
+	{"exactFactorial100", 2000, function() return E.factorial(100) end},
 	{"exactSqrt34Places", 5000, function() return New.Exact.sqrt(2,34) end},
 	{"rationalAdd", 5000, function() return R.add(f,g) end},
 	{"rationalMul", 5000, function() return R.mul(f,g) end},
