@@ -3528,7 +3528,7 @@ function ApexNum.lerp(a: Input, b: Input, alpha: Input): Value
 	-- Convex interpolation must not erase a small endpoint by subtracting
 	-- nearly equal large values. Use weights for opposite signs and the
 	-- nearer endpoint for same-sign inputs, including layered values.
-	local tn = toFiniteNumberOrNil(t)
+	local tn = if type(alpha) == "number" then alpha else toFiniteNumberOrNil(t)
 	if tn ~= nil and tn > 0 and tn < 1 and x.Mag < HUGE and y.Mag < HUGE then
 		local complement = withApproxFrom1(fromNumber(1 - tn), t)
 		if x.Sign ~= y.Sign then
