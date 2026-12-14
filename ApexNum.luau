@@ -7871,6 +7871,8 @@ do
 		local sb, y, ys = parse(b)
 		if sa ~= sb then return if sa < sb then -1 else 1 end
 		if sa == 0 then return 0 end
+		local dx, dy = #x - xs, #y - ys
+		if dx ~= dy then return if dx < dy then -sa else sa end
 		x, y = align(x, xs, y, ys)
 		return sa * compare(x, y)
 	end
@@ -7889,6 +7891,13 @@ do
 		local p = if places == nil then 34 else places
 		assert(type(p) == "number" and p >= 0 and p < LIMIT and p == math.floor(p), "Invalid exact division precision")
 		if sa == 0 then return "0", true end
+		-- No need to append requested precision zeros to an already terminating
+		-- quotient by a power of ten. This also avoids a false resource rejection.
+		if y == "1" and xs - ys <= p then
+			local scale = xs - ys
+			if scale < 0 then guard(#x - scale); x ..= string.rep("0", -scale); scale = 0 end
+			return render(sa * sb, x, scale), true
+		end
 		local shift = p + ys - xs
 		if shift >= 0 then guard(#x + shift); x ..= string.rep("0", shift)
 		else guard(#y - shift); y ..= string.rep("0", -shift) end
