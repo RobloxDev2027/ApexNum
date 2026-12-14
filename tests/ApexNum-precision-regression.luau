@@ -95,5 +95,100 @@ for _, text in ipairs({"1e15", "1e16", "1e20", "1e1000"}) do
 	print("[LIMIT] (" .. text .. " + 1) - " .. text .. " = " .. Apex.toString(recovered))
 end
 
+Check("scientific constructor preserves fractional ulp", function()
+	return Apex.toNumber(Apex.new(1.0000000000000002, 1)) == 1.0000000000000002 * 10
+end)
+
+Check("scientific constructor preserves large fractional value", function()
+	local expected = 1000000000000000.5
+	return Apex.toNumber(Apex.new(100000000000000.05, 1)) == expected
+end)
+
+for _, exponent in ipairs({16, 20, 1000, 1000000}) do
+	local large = "1e" .. tostring(exponent)
+	local negative = "-" .. large
+	Check("cancellation sum " .. large, function()
+		local x = Apex.new(large)
+		return Exact(Apex.sum({x, 1, Apex.neg(x)}), 1)
+			and Exact(Apex.sum({1, negative, large}), 1)
+			and Exact(Apex.sum({large, negative, 1}), 1)
+			and Exact(Apex.sum({large, large, 7, negative, negative}), 7)
+	end)
+	Check("cancellation mean " .. large, function()
+		return math.abs(Apex.toNumber(Apex.mean({large, 3, negative})) - 1) < 1e-12
+	end)
+end
+
+Check("mixed infinite sum remains NaN", function()
+	return Apex.isNaN(Apex.sum({Apex.POSITIVE_INFINITY, 1, Apex.NEGATIVE_INFINITY}))
+end)
+
+Check("same sign sums remain valid", function()
+	return Exact(Apex.sum({1, 2, 3, 4}), 10)
+end)
+
+Check("mixed layered interpolation midpoint", function()
+	return Exact(Apex.lerp(Apex.new("1e1000"), Apex.new("-1e1000"), 0.5), 0)
+end)
+
+Check("near endpoint interpolation preserves small weight", function()
+	local t = 1 - 1e-12
+	local actual = Apex.lerp(Apex.new("1e1000"), Apex.new(1), t)
+	local log = Apex.toNumber(Apex.log10(actual))
+	return Apex.isFinite(actual) and math.abs(log - (1000 + math.log10(1-t))) < 1e-10
+end)
+
+Check("large mixed multiplication rounding metadata", function()
+	local v = Apex.mul(Apex.new("1e1000000"), 2)
+	return Apex.isApproximate(v) and Apex.isFinite(v)
+end)
+
+Check("log zero and invalid bases", function()
+	for _, f in ipairs({Apex.log10, Apex.ln, Apex.log2}) do
+		for _, v in ipairs({0, "0", Apex.ZERO}) do
+			local out = f(v)
+			if not (Apex.isInfinity(out) and Apex.isNegative(out)) then return false end
+		end
+	end
+	return Apex.isNegative(Apex.log(0, 3)) and Apex.isInfinity(Apex.log(0, 3))
+		and Apex.isPositive(Apex.log(Apex.ZERO, 0.5)) and Apex.isInfinity(Apex.log(Apex.ZERO, 0.5))
+		and Apex.isNaN(Apex.log(10, 1)) and Apex.isNaN(Apex.log(10, math.huge))
+		and Apex.isNaN(Apex.log(Apex.new(10), Apex.POSITIVE_INFINITY))
+		and Apex.isNegative(Apex.Fast.log10(Apex.ZERO)) and Apex.isInfinity(Apex.Fast.log10(Apex.ZERO))
+		and Apex.isNegative(Apex.Fast.ln(Apex.ZERO)) and Apex.isInfinity(Apex.Fast.ln(Apex.ZERO))
+end)
+
+local Properties = 0
+Check("deterministic arithmetic property matrix", function()
+	for i = 1, 10000 do
+		local a = (i * 7919) % 2001 - 1000
+		local b = (i * 104729) % 1999 - 999
+		if b == 0 then b = 1 end
+		local x, y = Apex.new(a), Apex.new(b)
+		local function Near(v, expected)
+			Properties += 1
+			local n = Apex.toNumber(v)
+			assert(Apex.isFinite(v) and math.abs(n-expected) <= 1e-12 * math.max(1,math.abs(expected)), string.format("case %d: got %.17g expected %.17g",i,n,expected))
+		end
+		Near(Apex.add(x,y),a+b)
+		Near(Apex.sub(x,y),a-b)
+		Near(Apex.mul(x,y),a*b)
+		Near(Apex.div(x,y),a/b)
+		Near(Apex.mod(x,y),a%b)
+		Near(Apex.rem(x,y),math.fmod(a,b))
+		Near(Apex.Fast.add(x,y),a+b)
+		Near(Apex.Fast.sub(x,y),a-b)
+		Near(Apex.Fast.mul(x,y),a*b)
+		Near(Apex.Fast.div(x,y),a/b)
+		Near(Apex.addInto(Apex.new(0),x,y),a+b)
+		Near(Apex.mulInto(Apex.new(0),x,y),a*b)
+		Near(Apex.powInt(x,3),a^3)
+		Near(Apex.sum({x,y,Apex.neg(x)}),b)
+		Near(Apex.fromString(Apex.toString(x)),a)
+	end
+	return true
+end)
+print(string.format("PROPERTY ASSERTIONS: %d", Properties))
+
 print(string.format("ApexNum %s | %d/%d PASS | %d FAIL", Apex.VERSION, Passed, Passed + Failed, Failed))
 assert(Failed == 0, "Precision regression failures")
