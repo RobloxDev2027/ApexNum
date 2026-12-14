@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.8.2 "TurboCore"
+    ApexNum v2.8.3-rc.1 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,7 +76,7 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.8.2"
+ApexNum.VERSION = "2.8.3-rc.1"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
@@ -92,7 +92,7 @@ ApexNum.USES_BUFFERS = false
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
 ApexNum.PERFORMANCE_VERSION = 20
-ApexNum.MATH_CORRECTNESS_VERSION = 11
+ApexNum.MATH_CORRECTNESS_VERSION = 12
 ApexNum.VALIDATION_VERSION = 7
 
 local MIN_NORMAL = 2.2250738585072014e-308
@@ -2340,15 +2340,21 @@ local function addTrusted(x: Value, y: Value, negateY: boolean): Value
 		if gap > ADDITION_CUTOFF then
 			return makeRawTrusted(sign,bor(source.Flags,FLAG_APPROXIMATE),source.Mag,COORD_1)
 		end
+		local correction: number
 		if xs == ys then
-			hi += log1pStable(10 ^ (-gap))/LN10
+			correction = log1pStable(10 ^ (-gap))/LN10
 		else
 			if gap == 0 then return makeZero() end
 			local delta = -gap * LN10
-			hi += (if delta > -0.5 then math.log(-expMinusOne(delta)) else log1pStable(-math.exp(delta))) / LN10
+			correction = (if delta > -0.5 then math.log(-expMinusOne(delta)) else log1pStable(-math.exp(delta))) / LN10
 		end
+		local previous = hi
+		hi += correction
 		if math.abs(hi) > 308 then
 			local flags = band(bor(x.Flags,y.Flags),FLAG_APPROXIMATE)
+			-- A single f64 logarithmic magnitude cannot always retain the
+			-- correction. Report the loss rather than claiming exactness.
+			if hi - previous ~= correction then flags = bor(flags, FLAG_APPROXIMATE) end
 			return makeRawTrusted(sign,if hi < 0 then bor(flags,FLAG_RECIPROCAL) else flags,math.abs(hi),COORD_1)
 		end
 		return withApproxFrom2(applyResultSign(pow10NativeValue(hi),sign),x,y)
@@ -4202,6 +4208,19 @@ local function integerArrowTrusted(base: Value, rankValue: Value, heightValue: V
 		return if hn % 2 == 0 then makeOne() else makeZero()
 	end
 
+	-- Reduce higher-rank integer cases whose exact results fit in a native
+	-- safe integer before the symbolic compressor. H_r(2,2)=4 for r>=2;
+	-- H_3(2,3)=H_2(2,4); H_3(3,2)=H_2(3,3).
+	if rn == nil or rn >= 3 then
+		local exact: number? = nil
+		if bn == 2 and hn == 2 then exact = 4
+		elseif rn == 3 and bn == 2 and hn == 3 then exact = 65536
+		elseif rn == 3 and bn == 3 and hn == 2 then exact = 7625597484987 end
+		if exact ~= nil then
+			return withApproxFrom1(withApproxFrom2(fromNumber(exact), base, heightValue), rankValue)
+		end
+	end
+
 	if rn ~= nil and hn ~= nil and rn >= 2 and hn >= 0 then
 		if rn == 2 and bn == 10 and hn <= MAX_SAFE_INTEGER then
 			return ApexNum.fromLayer(hn - 1, 10, 1)
@@ -4291,9 +4310,11 @@ local function fixedArrow(base: Input, height: Input, rankValue: Value, rankCoor
 			return makeRawTrusted(1, 0, 1e10, coordFromNumber(hn - 2))
 		end
 
-		-- For pentation/hexation at height >=2 the v1.3+ semantics are symbolic
-		-- compression. Construct that canonical node directly for finite positive
-		-- native bases/heights instead of allocating base+height+rank temporaries.
+		-- Route exact small integer results through the shared evaluator before
+		-- the native symbolic shortcut. Keep large and fractional nodes compact.
+		if rankNative >= 3 and ((bn == 2 and hn == 2) or (rankNative == 3 and ((bn == 2 and hn == 3) or (bn == 3 and hn == 2)))) then
+			return integerArrowTrusted(fromNumber(bn), rankValue, fromNumber(hn))
+		end
 		if rankNative >= 3 and bn > 1 and bn < HUGE and hn < HUGE then
 			local whole = floor(hn)
 			local frac = hn - whole
@@ -4326,7 +4347,12 @@ end
 function ApexNum.arrow(base: Input, rank: Input, right: Input): Value
 	if type(base) == "number" and type(right) == "number" and base > 1 and base < EXP_LIMIT and right >= 2 and right < EXP_LIMIT and right == math.floor(right) then
 		if rank == 2 and base == 10 then return makeRawTrusted(1,0,1e10,coordFromNumber(right-2)) end
-		if rank == 3 or rank == 4 then return makeRawTrusted(1,FLAG_APPROXIMATE,base,EMPTY_COORD,SMALL_COORDS[rank],coordFromNumber(right-1)) end
+		if rank == 3 or rank == 4 then
+			if (base == 2 and right == 2) or (rank == 3 and ((base == 2 and right == 3) or (base == 3 and right == 2))) then
+				return integerArrowTrusted(fromNumber(base), fromNumber(rank), fromNumber(right))
+			end
+			return makeRawTrusted(1,FLAG_APPROXIMATE,base,EMPTY_COORD,SMALL_COORDS[rank],coordFromNumber(right-1))
+		end
 	end
 	local b = coerce(base)
 	local r = coerce(rank)
@@ -6679,6 +6705,19 @@ function ApexNum.selfCheck(): (boolean, string?)
 	ok, reason = check(ApexNum.eq(ApexNum.div(84, 2), 42), "div")
 	if not ok then return false, reason end
 	ok, reason = check(ApexNum.eq(ApexNum.pow(2, 10), 1024), "pow")
+	if not ok then return false, reason end
+	-- Small higher-rank values must never be compressed into a non-native node.
+	ok, reason = check(ApexNum.toNumber(ApexNum.pent(2, 3)) == 65536, "pent-small-native")
+	if not ok then return false, reason end
+	ok, reason = check(ApexNum.toNumber(ApexNum.hex(ApexNum.new(2), ApexNum.new(2))) == 4, "hex-small-value")
+	if not ok then return false, reason end
+	ok, reason = check(ApexNum.toNumber(ApexNum.arrow(3, 3, 2)) == 7625597484987, "arrow-small-native")
+	if not ok then return false, reason end
+	ok, reason = check(ApexNum.toNumber(ApexNum.Fast.pent(ApexNum.new(2), ApexNum.new(3))) == 65536, "fast-pent-small")
+	if not ok then return false, reason end
+	ok, reason = check(ApexNum.toNumber(ApexNum.Fast.hex(ApexNum.new(2), ApexNum.new(2))) == 4, "fast-hex-small")
+	if not ok then return false, reason end
+	ok, reason = check(ApexNum.isApproximate(ApexNum.add("1e1000000", "1e1000000")), "layered-add-rounding-flag")
 	if not ok then return false, reason end
 	local t05 = ApexNum.tetr(10, 0.5)
 	ok, reason = check(abs(ApexNum.toNumber(t05) - math.sqrt(10)) < 1e-12, "decimal-tetr-half")
