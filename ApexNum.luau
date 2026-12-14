@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.8.1 "TurboCore"
+    ApexNum v2.8.2 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,7 +76,7 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.8.1"
+ApexNum.VERSION = "2.8.2"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
@@ -85,14 +85,14 @@ ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "double-double"
-ApexNum.RELEASE_ID = "2026121312"
+ApexNum.RELEASE_ID = "2026121313"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
 ApexNum.PERFORMANCE_VERSION = 20
-ApexNum.MATH_CORRECTNESS_VERSION = 10
+ApexNum.MATH_CORRECTNESS_VERSION = 11
 ApexNum.VALIDATION_VERSION = 7
 
 local MIN_NORMAL = 2.2250738585072014e-308
@@ -3056,6 +3056,33 @@ do
 		return y.Sign*(d-r)
 	end
 
+	-- A single-layer logarithmic pair can retain a useful fractional quotient even
+	-- when neither operand fits in f64. Reject cancellation near integer boundaries.
+	-- This is an approximate residual, never an exact integer remainder guarantee.
+	local function approximateLogQuotient(x: Value, y: Value): (number?, number?)
+		if x.Layer ~= COORD_1 or y.Layer ~= COORD_1 or x.Rank ~= EMPTY_COORD or y.Rank ~= EMPTY_COORD then return nil, nil end
+		if x.Sign == 0 or y.Sign == 0 or isNan(x.Mag) or isNan(y.Mag) or x.Mag == HUGE or y.Mag == HUGE then return nil, nil end
+		local lx = if isReciprocalTrusted(x) then -x.Mag else x.Mag
+		local ly = if isReciprocalTrusted(y) then -y.Mag else y.Mag
+		local delta = lx - ly
+		if delta < 0 or delta > 6 then return nil, nil end
+		local ratio = 10 ^ delta
+		local q = floor(ratio)
+		local f = ratio - q
+		local errorBound = 8 * FLOAT_EPSILON * (1 + LN10 * (abs(lx) + abs(ly))) * ratio
+		if f <= errorBound or 1 - f <= errorBound then return nil, nil end
+		return q, f
+	end
+
+	local function approximateRemainder(x: Value, y: Value, fraction: number, truncating: boolean): Value
+		if truncating then
+			local result = mulTrusted(y, fromNumber(if x.Sign == y.Sign then fraction else -fraction))
+			return withApprox(result)
+		end
+		local f = if x.Sign == y.Sign then fraction else 1 - fraction
+		return withApprox(mulTrusted(y, fromNumber(f)))
+	end
+
 	-- Compute a safe quotient digit by digit, including when 10^n itself is inexact in f64.
 	local function decimalQuotient(x: Value,y: Value,remainder: number): Value
 		local d = y.Mag
@@ -3142,6 +3169,8 @@ function ApexNum.mod(a: Input, b: Input): Value
 		if ax.Sign == 0 or ax.Sign == bx.Sign then return cloneValue(ax) end
 		return withApproxFrom2(addTrusted(ax, bx, false), ax, bx)
 	end
+	local _, fraction = approximateLogQuotient(ax, bx)
+	if fraction ~= nil then return approximateRemainder(ax, bx, fraction, false) end
 	return makeNaN()
 end
 
@@ -3190,6 +3219,8 @@ function ApexNum.rem(a: Input, b: Input): Value
 
 	if sameAbsCore(ax, bx) then return makeZero() end
 	if absCmp(ax, bx) < 0 then return cloneValue(ax) end
+	local _, fraction = approximateLogQuotient(ax, bx)
+	if fraction ~= nil then return approximateRemainder(ax, bx, fraction, true) end
 	return makeNaN()
 end
 
@@ -3266,6 +3297,11 @@ function ApexNum.divmod(a: Input, b: Input): (Value, Value)
 	if sameAbsCore(ax, bx) then
 		local q = ax.Sign * bx.Sign
 		return fromNumber(q), makeZero()
+	end
+	local q, fraction = approximateLogQuotient(ax, bx)
+	if q ~= nil and fraction ~= nil then
+		local quotient = if ax.Sign == bx.Sign then q else -q - 1
+		return withApprox(fromNumber(quotient)), approximateRemainder(ax, bx, fraction, false)
 	end
 
 	local nan = makeNaN()
@@ -3975,7 +4011,8 @@ function ApexNum.fract(value: Input): Value
 	if isIntegerTrusted(x) then return makeZero() end
 	if isReciprocalTrusted(x) then return cloneValue(x) end
 	local n = toFiniteNumberOrNil(x)
-	if n == nil then return if isReciprocalTrusted(x) then cloneValue(x) else makeNaN() end
+	-- An unrepresentable non-integral logarithmic value has no recoverable unit digits.
+	if n == nil then return makeNaN() end
 	local t = if n < 0 then ceil(n) else floor(n)
 	return withApproxFrom1(fromNumber(n - t), x)
 end
@@ -4679,13 +4716,12 @@ local function formatNestedExpression(value: NestedHyper, depth: number): string
 	return name .. "(" .. baseText .. "," .. heightText .. ")"
 end
 
-function ApexNum.formatNested(value: NestedHyper, depth: number?, places: number?, maxChars: number?): string
-	return formatNestedCompact(
-		value,
-		sanitizePlaces(places, 4),
-		sanitizeFormatBudget(maxChars),
-		depth or 0
-	)
+function ApexNum.formatNested(value: NestedInput, depth: number?, places: number?, maxChars: number?): string
+	local digits = sanitizePlaces(places, 4)
+	local budget = sanitizeFormatBudget(maxChars)
+	-- hyperNested/pentNested can return an ordinary Value, not only a node.
+	if not isNestedHyperValue(value) then return ApexNum.formatStandard(value, digits, budget) end
+	return formatNestedCompact(value :: NestedHyper, digits, budget, sanitizeIntegerOption(depth, 0, 0, 65))
 end
 
 function ApexNum.toString(value: any): string
@@ -6776,6 +6812,35 @@ function ApexNum.selfCheck(): (boolean, string?)
 	ok, reason = check(ApexNum.format(nested) == "PP3", "speedcore2-nested-format")
 	if not ok then return false, reason end
 
+	local ha, hb = ApexNum.fromScientific(2.345, 1000), ApexNum.fromScientific(7.89, 999)
+	local aa = {ha, ApexNum.neg(ha)}
+	local bb = {hb, ApexNum.neg(hb)}
+	for i = 1, 2 do
+		for j = 1, 2 do
+			local x, y = aa[i], bb[j]
+			local quotient, remainder = ApexNum.divmod(x, y)
+			local want = if i == j then 2 else -3
+			local ratio = ApexNum.toNumber(ApexNum.div(remainder, y))
+			local expected = if i == j then 23.45 / 7.89 - 2 else 3 - 23.45 / 7.89
+			ok, reason = check(ApexNum.toNumber(quotient) == want and ApexNum.isApproximate(remainder) and abs(ratio - expected) < 1e-9, "log-divmod-sign")
+			if not ok then return false, reason end
+			ok, reason = check(ApexNum.structuralEq(remainder, ApexNum.mod(x, y)), "log-mod-consistency")
+			if not ok then return false, reason end
+			local truncRem = ApexNum.rem(x, y)
+			ok, reason = check(ApexNum.isApproximate(truncRem) and truncRem.Sign == x.Sign and abs(ApexNum.toNumber(ApexNum.div(ApexNum.abs(truncRem), hb)) - (23.45 / 7.89 - 2)) < 1e-9, "log-rem-sign")
+			if not ok then return false, reason end
+		end
+	end
+	ok, reason = check(ApexNum.isNaN(ApexNum.fract(ha)) and ApexNum.isZero(ApexNum.fract(ApexNum.fromScientific(1, 1000))), "fract-retained-precision")
+	if not ok then return false, reason end
+	ok, reason = check(ApexNum.formatNested(ha, 0, 4, 32) == ApexNum.formatStandard(ha, 4, 32), "nested-ordinary-fallback")
+	if not ok then return false, reason end
+	ok, reason = check(ApexNum.formatNested(ApexNum.pentNested(10, ApexNum.pent(10, 3)), 0, 4, 32) ~= "NaN", "nested-node-format")
+	if not ok then return false, reason end
+	local near = ApexNum.fromScientific(2, 1000)
+	local divisor = ApexNum.fromScientific(1, 1000)
+	ok, reason = check(ApexNum.isNaN(ApexNum.mod(near, divisor)), "log-mod-ambiguous-boundary")
+	if not ok then return false, reason end
 	return true, nil
 end
 
