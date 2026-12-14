@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.8.0 "TurboCore"
+    ApexNum v2.8.1 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,7 +76,7 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.8.0"
+ApexNum.VERSION = "2.8.1"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
@@ -85,14 +85,14 @@ ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "double-double"
-ApexNum.RELEASE_ID = "2026121311"
+ApexNum.RELEASE_ID = "2026121312"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
 ApexNum.PERFORMANCE_VERSION = 20
-ApexNum.MATH_CORRECTNESS_VERSION = 9
+ApexNum.MATH_CORRECTNESS_VERSION = 10
 ApexNum.VALIDATION_VERSION = 7
 
 local MIN_NORMAL = 2.2250738585072014e-308
@@ -1065,6 +1065,10 @@ local function fromScientific(mantissa: number, exponent: number): Value
 	end
 
 	exponent += shift
+	-- Keep exact negative powers in the same representation as their reciprocals.
+	if normalized == 1 and exponent <= -16 and exponent == floor(exponent) then
+		return makeRawTrusted(sign,FLAG_RECIPROCAL,-exponent,COORD_1)
+	end
 
 	if exponent >= -308 and exponent <= 308 then
 		local n = normalized * (10 ^ exponent)
@@ -1199,6 +1203,33 @@ local function parseStructuralString(s: string): Value?
 	return out
 end
 
+-- Check each thousands group before removing separators. AP2 has its own grammar.
+local function ungroupDecimal(s: string, comma: number): string?
+	local first = 1
+	local point = false
+	for i=1,#s do
+		local c = sbyte(s,i)
+		if c == 44 then
+			if point or i == first or i-first > 3 or i+3 > #s then return nil end
+			for j=i+1,i+3 do
+				local d = sbyte(s,j)
+				if d < 48 or d > 57 then return nil end
+			end
+			local after = sbyte(s,i+4)
+			if after and after >= 48 and after <= 57 then return nil end
+			first = i+1
+		elseif c == 46 then
+			point = true
+		elseif c == 69 or c == 101 or c == 43 or c == 45 then
+			point,first = false,i+1
+		elseif c < 48 or c > 57 then
+			if i < comma or sfind(s,",",i,true) then return nil end
+			break
+		end
+	end
+	return (sgsub(s,",",""))
+end
+
 local function parseString(text: string): Value
 	if typeof_(text) ~= "string" then return makeNaN() end
 	local first = sbyte(text, 1)
@@ -1210,6 +1241,12 @@ local function parseString(text: string): Value
 		if not first then return makeNaN() end
 	end
 	if first == 65 then return parseStructuralString(s) or makeNaN() end
+	local comma = sfind(s,",",1,true)
+	if comma then
+		local clean = ungroupDecimal(s,comma)
+		if not clean then return makeNaN() end
+		s = clean
+	end
 	local start = if first == 45 or first == 43 then 2 else 1
 	local lead = if start == 1 then first else sbyte(s, 2)
 	if not lead then return makeNaN() end
@@ -1221,7 +1258,6 @@ local function parseString(text: string): Value
 			pos += 1
 		end
 		local tail = ssub(s, pos)
-		if sfind(tail, ",", 1, true) then tail = sgsub(tail, ",", "") end
 		local top = tonumber_(tail)
 		if top == nil or not (abs(top) < HUGE) then return makeNaN() end
 		local sign = if first == 45 then -1 else 1
@@ -1262,7 +1298,6 @@ local function parseString(text: string): Value
 		local man = tonumber_(head)
 		if man and not sfind(head,"E",1,true) then
 			local exponent = ssub(s,e+1)
-			if sfind(exponent,",",1,true) then exponent = sgsub(exponent,",","") end
 			local power = tonumber_(exponent)
 			if power and abs(power) < HUGE and not sfind(exponent,"[eE]") then
 				if abs(man) < HUGE and (man ~= 0 or #s < 309) then return fromScientific(man,power) end
@@ -1270,7 +1305,7 @@ local function parseString(text: string): Value
 		end
 	end
 	local direct = tonumber_(s)
-	if #s >= 309 and (direct == nil or abs(direct) < MIN_NORMAL or abs(direct) == HUGE) and not sfind(s,",",1,true) then
+	if #s >= 309 and (direct == nil or abs(direct) < MIN_NORMAL or abs(direct) == HUGE) then
 		-- Recover the significant digits before converting an oversized decimal to a double.
 		local body,exp = s,0
 		if e then
@@ -1291,11 +1326,6 @@ local function parseString(text: string): Value
 		if m then return fromScientific(if first == 45 then -m else m,exp+whole-pos) end
 	end
 	if direct and abs(direct) < HUGE then return fromNumber(direct) end
-	if sfind(s,",",1,true) then
-		local stripped = sgsub(s,",","")
-		local n = tonumber_(stripped)
-		if n and abs(n) < HUGE then return fromNumber(n) end
-	end
 	return makeNaN()
 end
 
@@ -2987,6 +3017,29 @@ do
 		return r
 	end
 
+	-- Subtract exact exponents before any conversion to a native float.
+	local function powerExponent(x: Value): number?
+		if x.Rank ~= EMPTY_COORD or x.Flags > FLAG_RECIPROCAL or x.Sign == 0 then return nil end
+		local e = x.Mag
+		if x.Layer == EMPTY_COORD then
+			if e < 1 or e > 1e15 then return nil end
+			local k = math.round(math.log10(e))
+			if e ~= 10^k and (x.Flags ~= FLAG_RECIPROCAL or 1/e ~= 10^(-k)) then return nil end
+			e = k
+		elseif x.Layer ~= COORD_1 or e > MAX_SAFE_INTEGER or e ~= floor(e) then
+			return nil
+		end
+		return if x.Flags == FLAG_RECIPROCAL then -e else e
+	end
+
+	local function powerDifference(x: Value,y: Value): number?
+		local a = powerExponent(x)
+		if a == nil then return nil end
+		local b = powerExponent(y)
+		if b == nil or a < b then return nil end
+		return a-b
+	end
+
 	local function decimalResidue(x: Value,y: Value,truncating: boolean): number?
 		if x.Layer ~= COORD_1 or x.Rank ~= EMPTY_COORD or x.Flags ~= 0 or x.Mag < 1 or x.Mag > MAX_SAFE_INTEGER or x.Mag ~= math.floor(x.Mag) then return nil end
 		local d = y.Mag
@@ -3052,6 +3105,10 @@ function ApexNum.mod(a: Input, b: Input): Value
 	if isNan(ax.Mag) or isNan(bx.Mag) or bx.Sign == 0 then return makeNaN() end
 	if ax.Mag == HUGE then return makeNaN() end
 
+	if bx.Layer == COORD_1 or bx.Flags == FLAG_RECIPROCAL then
+		local gap = powerDifference(ax,bx)
+		if gap ~= nil then return makeZero() end
+	end
 	if ax.Layer == COORD_1 then
 		local residue = decimalResidue(ax,bx,false)
 		if residue ~= nil then return fromNumber(residue) end
@@ -3102,6 +3159,10 @@ function ApexNum.rem(a: Input, b: Input): Value
 	if bx.Mag == HUGE then return cloneValue(ax) end
 	if ax.Sign == 0 then return makeZero() end
 
+	if bx.Layer == COORD_1 or bx.Flags == FLAG_RECIPROCAL then
+		local gap = powerDifference(ax,bx)
+		if gap ~= nil then return makeZero() end
+	end
 	if ax.Layer == COORD_1 then
 		local residue = decimalResidue(ax,bx,true)
 		if residue ~= nil then return fromNumber(residue) end
@@ -3173,6 +3234,15 @@ function ApexNum.divmod(a: Input, b: Input): (Value, Value)
 		return fromNumber(-1), cloneValue(bx)
 	end
 
+	if bx.Layer == COORD_1 or bx.Flags == FLAG_RECIPROCAL then
+		local gap = powerDifference(ax,bx)
+		if gap ~= nil then
+			local q = pow10NativeValue(gap)
+			if ax.Sign ~= bx.Sign then q = negTrusted(q) end
+			if gap > MAX_SAFE_INTEGER then q = withApprox(q) end
+			return q,makeZero()
+		end
+	end
 	if ax.Layer == COORD_1 then
 		local residue = decimalResidue(ax,bx,false)
 		if residue ~= nil then return decimalQuotient(ax,bx,residue),fromNumber(residue) end
@@ -4623,7 +4693,14 @@ function ApexNum.toString(value: any): string
 	if typeof_(value) == "number" then
 		local n = value :: number
 		if n == 0 then return "0" end
-		if abs(n) < HUGE then return tostring_(n) end
+		if abs(n) < HUGE then
+			local short = tostring_(n)
+			if abs(n) >= 1e-15 and abs(n) <= MAX_SAFE_INTEGER then return short end
+			local x = fromNumber(n)
+			local parsed = parseString(short)
+			if x.Flags == parsed.Flags and sameCore(x,parsed) then return short end
+			return ApexNum.toString(x)
+		end
 		return f64Text(n)
 	end
 	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
