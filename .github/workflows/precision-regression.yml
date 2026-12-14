@@ -2,7 +2,7 @@ name: ApexNum precision regression
 on:
   push:
     branches:
-      - fix/v2.8.3-precision-rc1
+      - 'fix/v*'
       - main
   pull_request:
     branches:
