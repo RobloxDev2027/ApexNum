@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.8.3-rc.1 "TurboCore"
+    ApexNum v2.8.3 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,7 +76,7 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.8.3-rc.1"
+ApexNum.VERSION = "2.8.3"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
@@ -85,7 +85,7 @@ ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "double-double"
-ApexNum.RELEASE_ID = "2026121313"
+ApexNum.RELEASE_ID = "2026121314"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false
