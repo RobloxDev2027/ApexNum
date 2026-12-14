@@ -2126,22 +2126,26 @@ local divTrusted: (Value, Value) -> Value
 function ApexNum.log10(value: Input): Value
 	if typeof_(value) == "number" then
 		local n = value :: number
-		if n <= 0 or isNan(n) then return makeNaN() end
+		if n < 0 or isNan(n) then return makeNaN() end
+		if n == 0 then return makeInfinity(-1) end
 		return fromNumber(log10(n))
 	end
 	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
-	if x.Sign <= 0 then return makeNaN() end
+	if x.Sign < 0 or isNan(x.Mag) then return makeNaN() end
+	if x.Sign == 0 then return makeInfinity(-1) end
 	return log10AbsTrusted(x)
 end
 
 function ApexNum.ln(value: Input): Value
 	if typeof_(value) == "number" then
 		local n = value :: number
-		if n <= 0 or isNan(n) then return makeNaN() end
+		if n < 0 or isNan(n) then return makeNaN() end
+		if n == 0 then return makeInfinity(-1) end
 		return fromNumber(math.log(n))
 	end
 	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
-	if x.Sign <= 0 or isNan(x.Mag) then return makeNaN() end
+	if x.Sign < 0 or isNan(x.Mag) then return makeNaN() end
+	if x.Sign == 0 then return makeInfinity(-1) end
 	if #x.Layer == 0 and #x.Rank == 0 then
 		local n = if isReciprocalTrusted(x) then 1 / x.Mag else x.Mag
 		return withApproxFrom1(fromNumber(math.log(n)),x)
@@ -2157,7 +2161,8 @@ function ApexNum.log(value: Input, base: Input): Value
 		if b == math.exp(1) then return ApexNum.ln(value) end
 		if typeof_(value) == "number" then
 			local n = value :: number
-			if n <= 0 or b <= 0 or b == 1 or isNan(n) or isNan(b) then return makeNaN() end
+			if n < 0 or b <= 0 or b == 1 or isNan(n) or isNan(b) or isInf(b) then return makeNaN() end
+			if n == 0 then return makeInfinity(if b < 1 then 1 else -1) end
 			return fromNumber(math.log(n) / math.log(b))
 		end
 	end
@@ -2168,9 +2173,10 @@ function ApexNum.log(value: Input, base: Input): Value
 		and not isReciprocalTrusted(b)
 		and #b.Layer == 0 and #b.Rank == 0 and #b.Count == 0
 		and b.Mag == 1
-	if isNan(x.Mag) or isNan(b.Mag) or x.Sign <= 0 or b.Sign <= 0 or baseIsOne then
+	if isNan(x.Mag) or isNan(b.Mag) or x.Sign < 0 or b.Sign <= 0 or b.Mag == HUGE or baseIsOne then
 		return makeNaN()
 	end
+	if x.Sign == 0 then return makeInfinity(if isReciprocalTrusted(b) then 1 else -1) end
 	if #x.Layer == 0 and #x.Rank == 0 and #b.Layer == 0 and #b.Rank == 0 and x.Mag < HUGE and b.Mag < HUGE then
 		local ratio = math.log(x.Mag) / math.log(b.Mag)
 		if isReciprocalTrusted(x) ~= isReciprocalTrusted(b) then ratio = -ratio end
@@ -3390,11 +3396,13 @@ end
 function ApexNum.log2(value: Input): Value
 	if typeof_(value) == "number" then
 		local n = value :: number
-		if n <= 0 or isNan(n) then return makeNaN() end
+		if n < 0 or isNan(n) then return makeNaN() end
+		if n == 0 then return makeInfinity(-1) end
 		return fromNumber(math.log(n,2))
 	end
 	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
-	if x.Sign <= 0 or isNan(x.Mag) then return makeNaN() end
+	if x.Sign < 0 or isNan(x.Mag) then return makeNaN() end
+	if x.Sign == 0 then return makeInfinity(-1) end
 	if #x.Layer == 0 and #x.Rank == 0 then
 		local n = if isReciprocalTrusted(x) then 1 / x.Mag else x.Mag
 		return withApproxFrom1(fromNumber(math.log(n,2)),x)
@@ -5877,11 +5885,13 @@ ApexNum.Fast = {
 	powNumber = function(a: Value, exponent: number): Value return powNativeExponentTrusted(a, exponent) end,
 	pow10 = function(a: Value): Value return pow10TrustedValue(a) end,
 	log10 = function(a: Value): Value
-		if a.Sign <= 0 then return makeNaN() end
+		if a.Sign < 0 or isNan(a.Mag) then return makeNaN() end
+		if a.Sign == 0 then return makeInfinity(-1) end
 		return log10AbsTrusted(a)
 	end,
 	ln = function(a: Value): Value
-		if a.Sign <= 0 or isNan(a.Mag) then return makeNaN() end
+		if a.Sign < 0 or isNan(a.Mag) then return makeNaN() end
+		if a.Sign == 0 then return makeInfinity(-1) end
 		return mulTrusted(log10AbsTrusted(a), VALUE_LN10)
 	end,
 	cmp = function(a: Value, b: Value): number
