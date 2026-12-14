@@ -1,0 +1,25 @@
+name: ApexNum precision regression
+on:
+  push:
+    branches:
+      - fix/v2.8.3-precision-rc1
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Luau CLI
+        run: |
+          curl --fail --location --retry 3 --output luau.zip https://github.com/luau-lang/luau/releases/download/0.750/luau-ubuntu.zip
+          unzip -q luau.zip -d "$RUNNER_TEMP/luau"
+          chmod +x "$RUNNER_TEMP/luau/luau" "$RUNNER_TEMP/luau/luau-compile"
+      - name: Compile module
+        run: '"$RUNNER_TEMP/luau/luau-compile" ApexNum.luau > /dev/null'
+      - name: Execute regression suite
+        run: '"$RUNNER_TEMP/luau/luau" tests/ApexNum-precision-regression.luau'
+      - name: Execute native codegen regression suite
+        run: '"$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-precision-regression.luau'
