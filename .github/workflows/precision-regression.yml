@@ -13,7 +13,7 @@ permissions:
 jobs:
   precision:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,8 +29,12 @@ jobs:
         run: '"$RUNNER_TEMP/luau/luau" tests/ApexNum-precision-regression.luau'
       - name: Execute native codegen regression suite
         run: '"$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-precision-regression.luau'
-      - name: Compare v2.8.4 baseline and candidate
+      - name: Independent wide-integer oracle
+        run: '"$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-exact-oracle.luau'
+      - name: Million-case stress (native codegen)
+        run: '"$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-million-stress.luau'
+      - name: Compare v2.8.5 baseline and candidate
         run: |
-          git show a08d83c5e1fde82767c7c7b7156eb38dd12829d7:ApexNum.luau > tests/ApexNumBaseline.luau
+          git show 57f9d56881e47f59230ee576babef886d771002e:ApexNum.luau > tests/ApexNumBaseline.luau
           "$RUNNER_TEMP/luau/luau" --codegen tests/ApexNum-optimization-benchmark.luau
           rm tests/ApexNumBaseline.luau
