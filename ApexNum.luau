@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.5.0 "TurboCore"
+    ApexNum v2.7.0 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,23 +76,23 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.5.0"
+ApexNum.VERSION = "2.7.0"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 6
 ApexNum.HIERARCHY_VERSION = 2
 ApexNum.STRING_VERSION = 2
-ApexNum.FORMAT_VERSION = 7
+ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "double-double"
-ApexNum.RELEASE_ID = "2026121307"
+ApexNum.RELEASE_ID = "2026121310"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
-ApexNum.PERFORMANCE_VERSION = 17
-ApexNum.MATH_CORRECTNESS_VERSION = 7
+ApexNum.PERFORMANCE_VERSION = 19
+ApexNum.MATH_CORRECTNESS_VERSION = 8
 ApexNum.VALIDATION_VERSION = 6
 
 local MIN_NORMAL = 2.2250738585072014e-308
@@ -388,39 +388,62 @@ end
 -- Public recursive constructors use this path so validation + canonicalization
 -- happen in one traversal even for 100K+ limb stress values.
 local function coordSanitizeExternalChecked(c: any, trackFlags: boolean?): (Coord?, number?)
-	if typeof_(c) ~= "table" then return nil, nil end
+	if type(c) ~= "table" then return nil, nil end
 
 	local count = #c
 	if activeCoordLimbLimit ~= nil and count > activeCoordLimbLimit then return nil, nil end
-	if count == 0 then return EMPTY_COORD, 0 end
-
+	local plain = getmetatable(c) == nil
+	local original = count
+	if count == 0 then
+		if plain and next(c) ~= nil then return nil,nil end
+		return EMPTY_COORD,0
+	end
 	while count > 0 do
 		local v = c[count]
-		if typeof_(v) ~= "number" or isNan(v) or isInf(v) or v < 0 then return nil, nil end
+		if type(v) ~= "number" or isNan(v) or isInf(v) or v < 0 then return nil, nil end
 		if v > 0 then break end
 		count -= 1
 	end
-	if count == 0 then return EMPTY_COORD, 0 end
-
-	if count == 1 then
-		local v = c[1]
-		if typeof_(v) ~= "number" or isNan(v) or v < 0 or v ~= floor(v) then return nil, nil end
-		if v == HUGE then return nil, nil end
-		local direct = coordDirect(v)
-		if activeCoordLimbLimit ~= nil and #direct > activeCoordLimbLimit then return nil, nil end
-		return direct, nil
+	-- Validate the entire key set, including keys beyond the array boundary.
+	if count <= 1 or count ~= original then
+		if plain then
+			local seen = 0
+			for k in c do
+				seen += 1
+				if seen > original or k ~= seen and (type(k) ~= "number" or k < 1 or k > original or k ~= math.floor(k)) then return nil,nil end
+			end
+			if seen ~= original then return nil,nil end
+		end
+		if count == 0 then return EMPTY_COORD,0 end
+		if count == 1 then
+			local v = c[1]
+			if type(v) ~= "number" or not (v >= 0 and v < HUGE) or v ~= math.floor(v) then return nil,nil end
+			local direct = coordDirect(v)
+			if activeCoordLimbLimit and #direct > activeCoordLimbLimit then return nil,nil end
+			return direct,nil
+		end
 	end
-
 	local out: Coord = tcreate(count)
 	local firstApprox = count + 1
-	for i = 1, count do
-		local v = c[i]
-		if typeof_(v) ~= "number" or not (v >= 0 and v < HUGE) then return nil, nil end
-		if trackFlags and (v > MAX_SAFE_INTEGER or v ~= floor(v)) then
-			firstApprox = i
-			trackFlags = false
+	if plain and count == original then
+		local seen = 0
+		for i,v in c do
+			seen += 1
+			if seen > count or i ~= seen and (type(i) ~= "number" or i < 1 or i > count or i ~= math.floor(i)) then return nil,nil end
+			if type(v) ~= "number" or not (v >= 0 and v < HUGE) then return nil,nil end
+			if trackFlags and i < firstApprox and (v > MAX_SAFE_INTEGER or v ~= math.floor(v)) then firstApprox = i end
+			out[i] = v
 		end
-		out[i] = v
+		if seen ~= count then return nil,nil end
+	else
+		for i=1,count do
+			local v = c[i]
+			if type(v) ~= "number" or not (v >= 0 and v < HUGE) then return nil,nil end
+			if trackFlags and (v > MAX_SAFE_INTEGER or v ~= math.floor(v)) then
+				firstApprox,trackFlags = i,false
+			end
+			out[i] = v
+		end
 	end
 	if out[count] ~= floor(out[count]) or out[count] > MAX_SAFE_INTEGER then return nil, nil end
 
@@ -446,6 +469,9 @@ end
 
 -- Slots hold weak references to coordinates. Each ring grows only as entries arrive.
 local limbCache = {
+	epoch = 0, tailLimit = 128, tailSlot = 0,
+	tails = setmetatable({}, {__mode = "k"}),
+	tailKeys = setmetatable({}, {__mode = "v"}),
 	pairLimit = 4096, textLimit = 2048, byteLimit = 2097152, inputLimit = 2048,
 	partner = setmetatable({}, {__mode = "kv"}),
 	order = setmetatable({}, {__mode = "k"}),
@@ -494,7 +520,7 @@ end
 
 -- Only plain frozen arrays have stable reads. Cache a weak reference to the checked copy.
 function limbCache.read(c: any): (Coord?, number?)
-	if typeof_(c) ~= "table" or not tisfrozen(c) or getmetatable(c) ~= nil or #c < 64 then
+	if typeof_(c) ~= "table" or not tisfrozen(c) or getmetatable(c) ~= nil or #c < 16 then
 		return coordSanitizeExternalChecked(c, true)
 	end
 	local limit = activeCoordLimbLimit
@@ -518,7 +544,28 @@ function limbCache.read(c: any): (Coord?, number?)
 end
 
 function ApexNum.getLimbCacheLimits()
-	return {SmallCoordinates = 4096, ComparisonPairs = limbCache.pairLimit, EncodedCoordinates = limbCache.textLimit, EncodedBytes = limbCache.byteLimit, FrozenInputs = limbCache.inputLimit}
+	return {SmallCoordinates = 4096, ComparisonPairs = limbCache.pairLimit, EncodedCoordinates = limbCache.textLimit, EncodedBytes = limbCache.byteLimit, FrozenInputs = limbCache.inputLimit, CoordinateTails = limbCache.tailLimit, TailMaxLimbs = 1024, AlphabeticSuffixes = 4096}
+end
+
+-- Only the suffix array is shared. The public result remains independently mutable.
+function limbCache.tail(c: Coord): Coord
+	local n = #c
+	if n == 2 then return coordDirect(c[2]) end
+	local eligible = n >= 16 and n <= 1024 and table.isfrozen(c) and getmetatable(c) == nil
+	if eligible then
+		local hit = limbCache.tails[c]
+		if hit then return hit end
+	end
+	local out = table.create(n-1)
+	table.move(c,2,n,1,out)
+	table.freeze(out)
+	if eligible then
+		local slot = limbCache.tailSlot % limbCache.tailLimit + 1
+		local old = limbCache.tailKeys[slot]
+		if old then limbCache.tails[old] = nil end
+		limbCache.tailSlot,limbCache.tailKeys[slot],limbCache.tails[c] = slot,c,out
+	end
+	return out
 end
 
 local function coordCmp(a: Coord, b: Coord): number
@@ -772,7 +819,7 @@ end
 
 -- Coords are frozen, so an ApexNum clone only needs a new outer table.
 local function cloneValue(x: Value): Value
-	return makeRawTrusted(x.Sign, x.Flags, x.Mag, x.Layer, x.Rank, x.Count, x.Phase)
+	return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = x.Sign, Mag = x.Mag, Flags = x.Flags, Layer = x.Layer, Rank = x.Rank, Count = x.Count, Phase = x.Phase}
 end
 
 
@@ -1320,6 +1367,9 @@ function ApexNum.fromRecursiveLayer(limbs: Coord, magnitude: number?, sign: numb
 	if isNan(m) or m < 0 then return makeNaN() end
 	if flags == nil then
 		flags = if #c == 2 and c[1] ~= floor(c[1]) then FLAG_APPROXIMATE else 0
+	end
+	if #c > 0 and m > LOG10_EXP_LIMIT and m < HUGE and sign ~= 0 then
+		return makeRawTrusted(sign or 1,flags,m,c)
 	end
 	return normalizeValue(makeRawTrusted(sign or 1, flags, m, c, EMPTY_COORD, EMPTY_COORD))
 end
@@ -2121,6 +2171,22 @@ local function finiteLog10Abs(x: Value): number?
 	return toFiniteNumberOrNil(log10AbsTrusted(x))
 end
 
+local function scaleLarge(x: Value,n: number,divide: boolean,reverse: boolean): Value?
+	local m = math.abs(n)
+	if x.Rank ~= EMPTY_COORD or x.Mag >= EXP_LIMIT or m < 1e-15 or not (m < EXP_LIMIT) then return nil end
+	local delta = if m < 1 then -math.log10(1/m) else math.log10(m)
+	if delta ~= 0 and math.abs(delta) < 1 then
+		local inv = 1/delta
+		if math.abs(inv) >= EXP_LIMIT then return nil end
+		delta = 1/inv
+	end
+	local e = if band(x.Flags,FLAG_RECIPROCAL) == 0 then x.Mag else -x.Mag
+	e = if not divide then e+delta elseif reverse then delta-e else e-delta
+	if math.abs(e) >= EXP_LIMIT or math.abs(e) <= 308 then return nil end
+	local flags = band(x.Flags,FLAG_APPROXIMATE)
+	return makeRawTrusted(if n < 0 then -x.Sign else x.Sign,if e < 0 then bor(flags,FLAG_RECIPROCAL) else flags,math.abs(e),COORD_1)
+end
+
 local function layerProduct(x: Value,y: Value,divide: boolean): Value?
 	if x.Rank ~= EMPTY_COORD or y.Rank ~= EMPTY_COORD then return nil end
 	local a,b = x.Mag,y.Mag
@@ -2258,6 +2324,26 @@ function ApexNum.add(a: Input, b: Input): Value
 		if abs(sum) < HUGE or sum ~= sum or abs(x) == HUGE or abs(y) == HUGE then return fromNumber(sum) end
 		return addTrusted(fromNumber(x), fromNumber(y), false)
 	end
+	if ta == "table" and tb == "table" and (a :: any).__ApexToken == VALUE_TOKEN and (b :: any).__ApexToken == VALUE_TOKEN then
+		local x = a :: Value
+		local y = b :: Value
+		local xm = x.Mag
+		local ym = y.Mag
+		if xm < HUGE and ym < HUGE and #x.Layer == 0 and #y.Layer == 0 and #x.Rank == 0 and #y.Rank == 0 then
+			if x.Flags == 0 and y.Flags == 0 then
+				local raw = (xm*x.Sign) + (ym*y.Sign)
+				if math.abs(raw) >= 1 and math.abs(raw) < EXP_LIMIT then
+					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if raw < 0 then -1 else 1, Mag = math.abs(raw), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
+				end
+				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
+			end
+			local xn = if x.Sign == 0 then 0 else (if band(x.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / xm else xm) * x.Sign
+			local yn = if y.Sign == 0 then 0 else (if band(y.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / ym else ym) * y.Sign
+			local sum = xn + yn
+			if abs(sum) < HUGE then return withApproxFrom2(fromNumber(sum), x, y) end
+		end
+		return addTrusted(x, y, false)
+	end
 	if ta == "table" and (a :: any).__ApexToken == VALUE_TOKEN and tb == "number" then
 		local x = a :: Value
 		local n = b :: number
@@ -2272,6 +2358,9 @@ function ApexNum.add(a: Input, b: Input): Value
 			local sum = xn + n
 			if abs(sum) < HUGE then return withApproxFrom1(fromNumber(sum), x) end
 		end
+		if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 and x.Mag < EXP_LIMIT and band(x.Flags,FLAG_RECIPROCAL) == 0 and math.abs(n) >= 1e-15 and math.abs(n) < EXP_LIMIT then
+			return makeRawTrusted(x.Sign,bor(x.Flags,FLAG_APPROXIMATE),x.Mag,COORD_1)
+		end
 		return addTrusted(x, fromNumber(n), false)
 	end
 	if ta == "number" and tb == "table" and (b :: any).__ApexToken == VALUE_TOKEN then
@@ -2284,27 +2373,10 @@ function ApexNum.add(a: Input, b: Input): Value
 			local sum = n + yn
 			if abs(sum) < HUGE then return withApproxFrom1(fromNumber(sum), y) end
 		end
-		return addTrusted(fromNumber(n), y, false)
-	end
-	if ta == "table" and tb == "table" and (a :: any).__ApexToken == VALUE_TOKEN and (b :: any).__ApexToken == VALUE_TOKEN then
-		local x = a :: Value
-		local y = b :: Value
-		local xm = x.Mag
-		local ym = y.Mag
-		if xm < HUGE and ym < HUGE and #x.Layer == 0 and #y.Layer == 0 and #x.Rank == 0 and #y.Rank == 0 then
-			if x.Flags == 0 and y.Flags == 0 then
-				local raw = (xm*x.Sign) + (ym*y.Sign)
-				if abs(raw) >= 1 and abs(raw) < EXP_LIMIT then
-					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if raw < 0 then -1 else 1, Mag = abs(raw), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
-				end
-				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
-			end
-			local xn = if x.Sign == 0 then 0 else (if band(x.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / xm else xm) * x.Sign
-			local yn = if y.Sign == 0 then 0 else (if band(y.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / ym else ym) * y.Sign
-			local sum = xn + yn
-			if abs(sum) < HUGE then return withApproxFrom2(fromNumber(sum), x, y) end
+		if y.Layer == COORD_1 and y.Rank == EMPTY_COORD and y.Mag > 309 and y.Mag < EXP_LIMIT and band(y.Flags,FLAG_RECIPROCAL) == 0 and math.abs(n) >= 1e-15 and math.abs(n) < EXP_LIMIT then
+			return makeRawTrusted(y.Sign,bor(y.Flags,FLAG_APPROXIMATE),y.Mag,COORD_1)
 		end
-		return addTrusted(x, y, false)
+		return addTrusted(fromNumber(n), y, false)
 	end
 	local x = if ta == "table" and (a :: any).__ApexToken == VALUE_TOKEN then a :: Value else coerce(a)
 	local y = if tb == "table" and (b :: any).__ApexToken == VALUE_TOKEN then b :: Value else coerce(b)
@@ -2321,6 +2393,26 @@ function ApexNum.sub(a: Input, b: Input): Value
 		if abs(diff) < HUGE or diff ~= diff or abs(x) == HUGE or abs(y) == HUGE then return fromNumber(diff) end
 		return addTrusted(fromNumber(x), fromNumber(y), true)
 	end
+	if ta == "table" and tb == "table" and (a :: any).__ApexToken == VALUE_TOKEN and (b :: any).__ApexToken == VALUE_TOKEN then
+		local x = a :: Value
+		local y = b :: Value
+		local xm = x.Mag
+		local ym = y.Mag
+		if xm < HUGE and ym < HUGE and #x.Layer == 0 and #y.Layer == 0 and #x.Rank == 0 and #y.Rank == 0 then
+			if x.Flags == 0 and y.Flags == 0 then
+				local raw = (xm*x.Sign) - (ym*y.Sign)
+				if math.abs(raw) >= 1 and math.abs(raw) < EXP_LIMIT then
+					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if raw < 0 then -1 else 1, Mag = math.abs(raw), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
+				end
+				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
+			end
+			local xn = if x.Sign == 0 then 0 else (if band(x.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / xm else xm) * x.Sign
+			local yn = if y.Sign == 0 then 0 else (if band(y.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / ym else ym) * y.Sign
+			local diff = xn - yn
+			if abs(diff) < HUGE then return withApproxFrom2(fromNumber(diff), x, y) end
+		end
+		return addTrusted(x, y, true)
+	end
 	if ta == "table" and (a :: any).__ApexToken == VALUE_TOKEN and tb == "number" then
 		local x = a :: Value
 		local n = b :: number
@@ -2335,6 +2427,9 @@ function ApexNum.sub(a: Input, b: Input): Value
 			local diff = xn - n
 			if abs(diff) < HUGE then return withApproxFrom1(fromNumber(diff), x) end
 		end
+		if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 and x.Mag < EXP_LIMIT and band(x.Flags,FLAG_RECIPROCAL) == 0 and math.abs(n) >= 1e-15 and math.abs(n) < EXP_LIMIT then
+			return makeRawTrusted(x.Sign,bor(x.Flags,FLAG_APPROXIMATE),x.Mag,COORD_1)
+		end
 		return addTrusted(x, fromNumber(n), true)
 	end
 	if ta == "number" and tb == "table" and (b :: any).__ApexToken == VALUE_TOKEN then
@@ -2346,27 +2441,10 @@ function ApexNum.sub(a: Input, b: Input): Value
 			local diff = n - yn
 			if abs(diff) < HUGE then return withApproxFrom1(fromNumber(diff), y) end
 		end
-		return addTrusted(fromNumber(n), y, true)
-	end
-	if ta == "table" and tb == "table" and (a :: any).__ApexToken == VALUE_TOKEN and (b :: any).__ApexToken == VALUE_TOKEN then
-		local x = a :: Value
-		local y = b :: Value
-		local xm = x.Mag
-		local ym = y.Mag
-		if xm < HUGE and ym < HUGE and #x.Layer == 0 and #y.Layer == 0 and #x.Rank == 0 and #y.Rank == 0 then
-			if x.Flags == 0 and y.Flags == 0 then
-				local raw = (xm*x.Sign) - (ym*y.Sign)
-				if abs(raw) >= 1 and abs(raw) < EXP_LIMIT then
-					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if raw < 0 then -1 else 1, Mag = abs(raw), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
-				end
-				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
-			end
-			local xn = if x.Sign == 0 then 0 else (if band(x.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / xm else xm) * x.Sign
-			local yn = if y.Sign == 0 then 0 else (if band(y.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / ym else ym) * y.Sign
-			local diff = xn - yn
-			if abs(diff) < HUGE then return withApproxFrom2(fromNumber(diff), x, y) end
+		if y.Layer == COORD_1 and y.Rank == EMPTY_COORD and y.Mag > 309 and y.Mag < EXP_LIMIT and band(y.Flags,FLAG_RECIPROCAL) == 0 and math.abs(n) >= 1e-15 and math.abs(n) < EXP_LIMIT then
+			return makeRawTrusted(-y.Sign,bor(y.Flags,FLAG_APPROXIMATE),y.Mag,COORD_1)
 		end
-		return addTrusted(x, y, true)
+		return addTrusted(fromNumber(n), y, true)
 	end
 	local x = if ta == "table" and (a :: any).__ApexToken == VALUE_TOKEN then a :: Value else coerce(a)
 	local y = if tb == "table" and (b :: any).__ApexToken == VALUE_TOKEN then b :: Value else coerce(b)
@@ -2415,6 +2493,26 @@ function ApexNum.mul(a: Input, b: Input): Value
 		if (abs(product) >= MIN_NORMAL and abs(product) < HUGE) or ax == 0 or bx == 0 or product ~= product or abs(ax) == HUGE or abs(bx) == HUGE then return fromNumber(product) end
 		return mulTrusted(fromNumber(ax), fromNumber(bx))
 	end
+	if ta == "table" and tb == "table" and (a :: any).__ApexToken == VALUE_TOKEN and (b :: any).__ApexToken == VALUE_TOKEN then
+		local x = a :: Value
+		local y = b :: Value
+		local xm = x.Mag
+		local ym = y.Mag
+		if xm < HUGE and ym < HUGE and #x.Layer == 0 and #y.Layer == 0 and #x.Rank == 0 and #y.Rank == 0 then
+			if x.Flags == 0 and y.Flags == 0 then
+				local raw = (xm*x.Sign) * (ym*y.Sign)
+				if math.abs(raw) >= 1 and math.abs(raw) < EXP_LIMIT then
+					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if raw < 0 then -1 else 1, Mag = math.abs(raw), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
+				end
+				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
+			end
+			local xn = if x.Sign == 0 then 0 else (if band(x.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / xm else xm) * x.Sign
+			local yn = if y.Sign == 0 then 0 else (if band(y.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / ym else ym) * y.Sign
+			local product = xn * yn
+			if abs(product) >= MIN_NORMAL and abs(product) < HUGE then return withApproxFrom2(fromNumber(product), x, y) end
+		end
+		return mulTrusted(x, y)
+	end
 	if ta == "table" and (a :: any).__ApexToken == VALUE_TOKEN and tb == "number" then
 		local x = a :: Value
 		local n = b :: number
@@ -2431,6 +2529,10 @@ function ApexNum.mul(a: Input, b: Input): Value
 			local product = xn * n
 			if abs(product) >= MIN_NORMAL and abs(product) < HUGE then return withApproxFrom1(fromNumber(product), x) end
 		end
+		if x.Layer == COORD_1 and x.Mag > 309 then
+			local out = scaleLarge(x,n,false,false)
+			if out then return out end
+		end
 		return mulTrusted(x, fromNumber(n))
 	end
 	if ta == "number" and tb == "table" and (b :: any).__ApexToken == VALUE_TOKEN then
@@ -2445,27 +2547,11 @@ function ApexNum.mul(a: Input, b: Input): Value
 			local product = n * xn
 			if abs(product) >= MIN_NORMAL and abs(product) < HUGE then return withApproxFrom1(fromNumber(product), x) end
 		end
-		return mulTrusted(fromNumber(n), x)
-	end
-	if ta == "table" and tb == "table" and (a :: any).__ApexToken == VALUE_TOKEN and (b :: any).__ApexToken == VALUE_TOKEN then
-		local x = a :: Value
-		local y = b :: Value
-		local xm = x.Mag
-		local ym = y.Mag
-		if xm < HUGE and ym < HUGE and #x.Layer == 0 and #y.Layer == 0 and #x.Rank == 0 and #y.Rank == 0 then
-			if x.Flags == 0 and y.Flags == 0 then
-				local raw = (xm*x.Sign) * (ym*y.Sign)
-				if abs(raw) >= 1 and abs(raw) < EXP_LIMIT then
-					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if raw < 0 then -1 else 1, Mag = abs(raw), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
-				end
-				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
-			end
-			local xn = if x.Sign == 0 then 0 else (if band(x.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / xm else xm) * x.Sign
-			local yn = if y.Sign == 0 then 0 else (if band(y.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / ym else ym) * y.Sign
-			local product = xn * yn
-			if abs(product) >= MIN_NORMAL and abs(product) < HUGE then return withApproxFrom2(fromNumber(product), x, y) end
+		if x.Layer == COORD_1 and x.Mag > 309 then
+			local out = scaleLarge(x,n,false,true)
+			if out then return out end
 		end
-		return mulTrusted(x, y)
+		return mulTrusted(fromNumber(n), x)
 	end
 	local x = if ta == "table" and (a :: any).__ApexToken == VALUE_TOKEN then a :: Value else coerce(a)
 	local y = if tb == "table" and (b :: any).__ApexToken == VALUE_TOKEN then b :: Value else coerce(b)
@@ -2513,6 +2599,26 @@ function ApexNum.div(a: Input, b: Input): Value
 		if (abs(quotient) >= MIN_NORMAL and abs(quotient) < HUGE) or ax == 0 or bx == 0 or quotient ~= quotient or abs(ax) == HUGE or abs(bx) == HUGE then return fromNumber(quotient) end
 		return divTrusted(fromNumber(ax), fromNumber(bx))
 	end
+	if ta == "table" and tb == "table" and (a :: any).__ApexToken == VALUE_TOKEN and (b :: any).__ApexToken == VALUE_TOKEN then
+		local x = a :: Value
+		local y = b :: Value
+		local xm = x.Mag
+		local ym = y.Mag
+		if xm < HUGE and ym < HUGE and #x.Layer == 0 and #y.Layer == 0 and #x.Rank == 0 and #y.Rank == 0 then
+			if x.Flags == 0 and y.Flags == 0 then
+				local raw = (xm*x.Sign) / (ym*y.Sign)
+				if math.abs(raw) >= 1 and math.abs(raw) < EXP_LIMIT then
+					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if raw < 0 then -1 else 1, Mag = math.abs(raw), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
+				end
+				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
+			end
+			local xn = if x.Sign == 0 then 0 else (if band(x.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / xm else xm) * x.Sign
+			local yn = if y.Sign == 0 then 0 else (if band(y.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / ym else ym) * y.Sign
+			local quotient = xn / yn
+			if abs(quotient) >= MIN_NORMAL and abs(quotient) < HUGE then return withApproxFrom2(fromNumber(quotient), x, y) end
+		end
+		return divTrusted(x, y)
+	end
 	if ta == "table" and (a :: any).__ApexToken == VALUE_TOKEN and tb == "number" then
 		local x = a :: Value
 		local n = b :: number
@@ -2528,6 +2634,10 @@ function ApexNum.div(a: Input, b: Input): Value
 			local quotient = xn / n
 			if abs(quotient) >= MIN_NORMAL and abs(quotient) < HUGE then return withApproxFrom1(fromNumber(quotient), x) end
 		end
+		if x.Layer == COORD_1 and x.Mag > 309 then
+			local out = scaleLarge(x,n,true,false)
+			if out then return out end
+		end
 		return divTrusted(x, fromNumber(n))
 	end
 	if ta == "number" and tb == "table" and (b :: any).__ApexToken == VALUE_TOKEN then
@@ -2539,27 +2649,11 @@ function ApexNum.div(a: Input, b: Input): Value
 			local quotient = n / yn
 			if abs(quotient) >= MIN_NORMAL and abs(quotient) < HUGE then return withApproxFrom1(fromNumber(quotient), y) end
 		end
-		return divTrusted(fromNumber(n), y)
-	end
-	if ta == "table" and tb == "table" and (a :: any).__ApexToken == VALUE_TOKEN and (b :: any).__ApexToken == VALUE_TOKEN then
-		local x = a :: Value
-		local y = b :: Value
-		local xm = x.Mag
-		local ym = y.Mag
-		if xm < HUGE and ym < HUGE and #x.Layer == 0 and #y.Layer == 0 and #x.Rank == 0 and #y.Rank == 0 then
-			if x.Flags == 0 and y.Flags == 0 then
-				local raw = (xm*x.Sign) / (ym*y.Sign)
-				if abs(raw) >= 1 and abs(raw) < EXP_LIMIT then
-					return {__ApexNum = true, __ApexToken = VALUE_TOKEN, Sign = if raw < 0 then -1 else 1, Mag = abs(raw), Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0}
-				end
-				if abs(raw) >= MIN_NORMAL and abs(raw) < HUGE then return fromNumber(raw) end
-			end
-			local xn = if x.Sign == 0 then 0 else (if band(x.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / xm else xm) * x.Sign
-			local yn = if y.Sign == 0 then 0 else (if band(y.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / ym else ym) * y.Sign
-			local quotient = xn / yn
-			if abs(quotient) >= MIN_NORMAL and abs(quotient) < HUGE then return withApproxFrom2(fromNumber(quotient), x, y) end
+		if y.Layer == COORD_1 and y.Mag > 309 then
+			local out = scaleLarge(y,n,true,true)
+			if out then return out end
 		end
-		return divTrusted(x, y)
+		return divTrusted(fromNumber(n), y)
 	end
 	local x = if ta == "table" and (a :: any).__ApexToken == VALUE_TOKEN then a :: Value else coerce(a)
 	local y = if tb == "table" and (b :: any).__ApexToken == VALUE_TOKEN then b :: Value else coerce(b)
@@ -2668,6 +2762,14 @@ local function powNativeExponentTrusted(a: Value, p: number): Value
 		if not integerP then return makeNaN() end
 		negativeResult = p % 2 ~= 0
 	end
+	if a.Layer == COORD_1 and a.Rank == EMPTY_COORD and a.Mag > 309 and a.Mag < EXP_LIMIT and math.abs(p) < EXP_LIMIT then
+		local factor = if math.abs(p) < 1 then 1/(1/p) else p
+		local e = a.Mag*factor
+		if math.abs(e) > 308 and math.abs(e) < EXP_LIMIT then
+			local flags = if e < 0 then bit32.bxor(a.Flags,FLAG_RECIPROCAL) else a.Flags
+			return makeRawTrusted(if negativeResult then -1 else 1,flags,math.abs(e),COORD_1)
+		end
+	end
 	local an = toFiniteNumberOrNil(a)
 	if an ~= nil and abs(an) >= MIN_NORMAL then
 		local native = abs(an) ^ p
@@ -2720,6 +2822,10 @@ function ApexNum.sqrt(value: Input): Value
 		local n = x.Sign*x.Mag
 		return fromNumber(math.sqrt(n))
 	end
+	if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
+		local e = x.Mag * (0.5)
+		if e > 308 and e < EXP_LIMIT and x.Mag < EXP_LIMIT then return makeRawTrusted(1,x.Flags,e,COORD_1) end
+	end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil and (n == 0 or abs(n) >= MIN_NORMAL) then return withApproxFrom1(fromNumber(math.sqrt(n)), x) end
 	local out = pow10TrustedValue(mulTrusted(log10AbsTrusted(x), VALUE_HALF))
@@ -2744,6 +2850,10 @@ function ApexNum.cbrt(value: Input): Value
 	if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
 		local n = x.Sign*x.Mag
 		return fromNumber(cubeRoot(n))
+	end
+	if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
+		local e = x.Mag * (1/3)
+		if e > 308 and e < EXP_LIMIT and x.Mag < EXP_LIMIT then return makeRawTrusted(x.Sign,x.Flags,e,COORD_1) end
 	end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil and (n == 0 or abs(n) >= MIN_NORMAL) then
@@ -2770,6 +2880,10 @@ function ApexNum.square(value: Input): Value
 		local n = x.Sign*x.Mag
 		return fromNumber(n*n)
 	end
+	if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
+		local e = x.Mag * (2)
+		if e > 308 and e < EXP_LIMIT and x.Mag < EXP_LIMIT then return makeRawTrusted(1,x.Flags,e,COORD_1) end
+	end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil then
 		local squared = n * n
@@ -2793,6 +2907,10 @@ function ApexNum.cube(value: Input): Value
 		local n = x.Sign*x.Mag
 		return fromNumber(n*n*n)
 	end
+	if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
+		local e = x.Mag * (3)
+		if e > 308 and e < EXP_LIMIT and x.Mag < EXP_LIMIT then return makeRawTrusted(x.Sign,x.Flags,e,COORD_1) end
+	end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil then
 		local cubed = n * n * n
@@ -2801,6 +2919,62 @@ function ApexNum.cube(value: Input): Value
 	local out = withApproxFrom1(pow10TrustedValue(mulTrusted(log10AbsTrusted(x), RANK3_VALUE)), x)
 	return if x.Sign < 0 then negTrusted(out) else out
 end
+
+do
+	-- Multiply residues without forming an inexact product above 2^53.
+	local function mulMod(a: number,b: number,d: number): number
+		if d <= 94906265 then return math.fmod(a*b,d) end
+		local r = 0
+		while b > 0 do
+			if b % 2 == 1 then r = if r >= d-a then r-(d-a) else r+a end
+			b = math.floor(b/2)
+			if b > 0 then a = if a >= d-a then a-(d-a) else a+a end
+		end
+		return r
+	end
+
+	local function decimalResidue(x: Value,y: Value,truncating: boolean): number?
+		if x.Layer ~= COORD_1 or x.Rank ~= EMPTY_COORD or x.Flags ~= 0 or x.Mag < 1 or x.Mag > MAX_SAFE_INTEGER or x.Mag ~= math.floor(x.Mag) then return nil end
+		local d = y.Mag
+		if y.Flags ~= 0 or y.Layer ~= EMPTY_COORD or y.Rank ~= EMPTY_COORD or d < 1 or d > MAX_SAFE_INTEGER or d ~= math.floor(d) then return nil end
+		if d == 1 or d == 2 then return 0 end
+		local n,base,r = x.Mag,10%d,1
+		while n > 0 do
+			if n%2 == 1 then r = mulMod(r,base,d) end
+			n = math.floor(n/2)
+			if n > 0 then base = mulMod(base,base,d) end
+		end
+		if r == 0 then return 0 end
+		if truncating or x.Sign == y.Sign then return x.Sign*r end
+		return y.Sign*(d-r)
+	end
+
+	-- Compute a safe quotient digit by digit, including when 10^n itself is inexact in f64.
+	local function decimalQuotient(x: Value,y: Value,remainder: number): Value
+		local d = y.Mag
+		if d == 1 then return if y.Sign < 0 then negTrusted(x) else cloneValue(x) end
+		if x.Mag <= 31 then
+			local q,r = 0,1
+			for _=1,x.Mag do
+				local term,digit = r,0
+				r = 0
+				for _=1,10 do
+					if r >= d-term then
+						r -= d-term
+						digit += 1
+					else
+						r += term
+					end
+				end
+				q = q*10+digit
+				if q > MAX_SAFE_INTEGER then break end
+			end
+			if x.Sign ~= y.Sign and remainder ~= 0 then q += 1 end
+			if q <= MAX_SAFE_INTEGER then return fromNumber(x.Sign*y.Sign*q) end
+		end
+		local q = divTrusted(x,y)
+		return if remainder == 0 then q else withApprox(q)
+	end
 
 function ApexNum.mod(a: Input, b: Input): Value
 	if typeof_(a) == "number" and typeof_(b) == "number" then
@@ -2824,6 +2998,14 @@ function ApexNum.mod(a: Input, b: Input): Value
 	if isNan(ax.Mag) or isNan(bx.Mag) or bx.Sign == 0 then return makeNaN() end
 	if ax.Mag == HUGE then return makeNaN() end
 
+	if ax.Layer == COORD_1 then
+		local residue = decimalResidue(ax,bx,false)
+		if residue ~= nil then return fromNumber(residue) end
+	end
+	if isReciprocalTrusted(ax) and absCmp(ax,bx) < 0 then
+		if ax.Sign ~= bx.Sign then return withApproxFrom2(addTrusted(ax,bx,false),ax,bx) end
+		return cloneValue(ax)
+	end
 	local x = toFiniteNumberOrNil(ax)
 	local y = toFiniteNumberOrNil(bx)
 	if x ~= nil and y ~= nil and y ~= 0 then
@@ -2866,6 +3048,13 @@ function ApexNum.rem(a: Input, b: Input): Value
 	if bx.Mag == HUGE then return cloneValue(ax) end
 	if ax.Sign == 0 then return makeZero() end
 
+	if ax.Layer == COORD_1 then
+		local residue = decimalResidue(ax,bx,true)
+		if residue ~= nil then return fromNumber(residue) end
+	end
+	if isReciprocalTrusted(ax) and absCmp(ax,bx) < 0 then
+		return cloneValue(ax)
+	end
 	local x = toFiniteNumberOrNil(ax)
 	local y = toFiniteNumberOrNil(bx)
 	if x ~= nil and y ~= nil then
@@ -2895,6 +3084,24 @@ function ApexNum.divmod(a: Input, b: Input): (Value, Value)
 		local x, y = a :: number, b :: number
 		if abs(x) < HUGE and abs(y) < HUGE and y ~= 0 then
 			local r = math.fmod(x,y)
+			-- x-r can round away the remainder even for an exactly representable quotient.
+			if math.abs(x) > MAX_SAFE_INTEGER and math.abs(y) >= 1 and math.abs(x/y) <= MAX_SAFE_INTEGER and r ~= 0 then
+				local left,step,bit,q = math.abs(x),math.abs(y),1,0
+				while step <= left*0.5 do
+					step *= 2
+					bit *= 2
+				end
+				while bit >= 1 do
+					if left >= step then
+						left -= step
+						q += bit
+					end
+					step *= 0.5
+					bit *= 0.5
+				end
+				if (x < 0) ~= (y < 0) then q,r = -q-1,r+y end
+				return fromNumber(q),fromNumber(r)
+			end
 			local q = math.round((x-r)/y)
 			if r ~= 0 and (r < 0) ~= (y < 0) then r, q = r+y, q-1 end
 			if abs(q) == HUGE then return ApexNum.div(x,y), fromNumber(r) end
@@ -2912,6 +3119,14 @@ function ApexNum.divmod(a: Input, b: Input): (Value, Value)
 		return fromNumber(-1), cloneValue(bx)
 	end
 
+	if ax.Layer == COORD_1 then
+		local residue = decimalResidue(ax,bx,false)
+		if residue ~= nil then return decimalQuotient(ax,bx,residue),fromNumber(residue) end
+	end
+	if ax.Sign == 0 then return makeZero(),makeZero() end
+	if absCmp(ax,bx) < 0 then
+		return fromNumber(if ax.Sign == bx.Sign then 0 else -1),ApexNum.mod(ax,bx)
+	end
 	local x = toFiniteNumberOrNil(ax)
 	local y = toFiniteNumberOrNil(bx)
 	if x ~= nil and y ~= nil then
@@ -2931,6 +3146,8 @@ function ApexNum.divmod(a: Input, b: Input): (Value, Value)
 
 	local nan = makeNaN()
 	return nan, cloneValue(nan)
+end
+
 end
 
 do
@@ -3024,6 +3241,7 @@ function ApexNum.log1p(value: Input): Value
 	end
 	if x.Mag == HUGE then return if x.Sign > 0 then makeInfinity(1) else makeNaN() end
 
+	if isReciprocalTrusted(x) and #x.Layer > 0 and (x.Layer ~= COORD_1 or x.Mag >= 308) then return withApprox(cloneValue(x)) end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil then return withApproxFrom1(fromNumber(log1pStable(n)), x) end
 
@@ -3051,6 +3269,7 @@ function ApexNum.expm1(value: Input): Value
 	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 	if isNan(x.Mag) then return makeNaN() end
 	if x.Mag == HUGE then return if x.Sign > 0 then makeInfinity(1) else fromNumber(-1) end
+	if isReciprocalTrusted(x) and #x.Layer > 0 and (x.Layer ~= COORD_1 or x.Mag >= 308) then return withApprox(cloneValue(x)) end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil then return withApproxFrom1(ApexNum.expm1(n), x) end
 	if isReciprocalTrusted(x) then return withApprox(cloneValue(x)) end
@@ -3136,6 +3355,9 @@ function ApexNum.inverseLerp(a: Input, b: Input, value: Input): Value
 	local v = coerce(value)
 	if isNan(x.Mag) or isNan(y.Mag) or isNan(v.Mag) then return makeNaN() end
 	if sameCore(x, y) then return makeNaN() end
+	if v.Sign == 0 and x.Sign ~= y.Sign and x.Mag < HUGE and sameAbsCore(x,y) then
+		return withApproxFrom2(fromNumber(0.5),x,y)
+	end
 	local span = addTrusted(y, x, true)
 	return divTrusted(addTrusted(v, x, true), span)
 end
@@ -3155,9 +3377,11 @@ function ApexNum.hypot(a: Input, b: Input): Value
 	if x.Mag == HUGE or y.Mag == HUGE then return makeInfinity(1) end
 	if isNan(x.Mag) or isNan(y.Mag) then return makeNaN() end
 
+	if x.Sign == 0 then return absTrusted(y) end
+	if y.Sign == 0 then return absTrusted(x) end
 	local xn = toFiniteNumberOrNil(x)
 	local yn = toFiniteNumberOrNil(y)
-	if xn ~= nil and yn ~= nil then
+	if xn ~= nil and yn ~= nil and math.max(abs(xn),abs(yn)) >= MIN_NORMAL then
 		local ax = abs(xn)
 		local ay = abs(yn)
 		local hi = max(ax, ay)
@@ -3432,7 +3656,7 @@ function ApexNum.iteratedLog(value: Input, times: number, base: Input?): Value
 	if typeof_(times) ~= "number" or isNan(times) or isInf(times) or times < 0 or times ~= floor(times) then return makeNaN() end
 	if times == 0 then return cloneValue(coerce(value)) end
 	local actualBase: Input = base or 10
-	local out = cloneValue(coerce(value))
+	local out = coerce(value)
 
 	if typeof_(actualBase) == "number" and (actualBase :: number) == 10
 		and out.Sign > 0 and not isReciprocalTrusted(out) and hasHyperTrusted(out)
@@ -3496,7 +3720,7 @@ function ApexNum.iteratedExp(value: Input, times: number, base: Input?): Value
 	if typeof_(times) ~= "number" or isNan(times) or isInf(times) or times < 0 or times ~= floor(times) then return makeNaN() end
 	if times == 0 then return cloneValue(coerce(value)) end
 	local actualBase: Input = base or 10
-	local out = cloneValue(coerce(value))
+	local out = coerce(value)
 
 	if typeof_(actualBase) == "number" and (actualBase :: number) == 10 then
 		-- Layer addition is exactly repeated 10^x only after x is positive,
@@ -3516,7 +3740,7 @@ function ApexNum.iteratedExp(value: Input, times: number, base: Input?): Value
 				local flags = if approximate then bor(out.Flags, FLAG_APPROXIMATE) else out.Flags
 				return normalizeValue(makeRawTrusted(1, flags, 10, EMPTY_COORD, out.Rank, nextCount, out.Phase))
 			end
-			return withApprox(out)
+			return withApprox(cloneValue(out))
 		end
 		return ApexNum.layerUp(out, times)
 	end
@@ -3540,8 +3764,12 @@ function ApexNum.layerAdd(value: Input, amount: number): Value
 end
 
 function ApexNum.floor(value: Input): Value
-	if typeof_(value) == "number" then return fromNumber(floor(value :: number)) end
-	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	if type(value) == "number" then return fromNumber(floor(value :: number)) end
+	local x = if type(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
+		local n = x.Sign*x.Mag
+		return fromNumber(math.floor(n))
+	end
 	if isNan(x.Mag) or x.Mag == HUGE then return cloneValue(x) end
 	if isIntegerTrusted(x) then return cloneValue(x) end
 	local n = toFiniteNumberOrNil(x)
@@ -3551,8 +3779,12 @@ function ApexNum.floor(value: Input): Value
 end
 
 function ApexNum.ceil(value: Input): Value
-	if typeof_(value) == "number" then return fromNumber(ceil(value :: number)) end
-	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	if type(value) == "number" then return fromNumber(ceil(value :: number)) end
+	local x = if type(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
+		local n = x.Sign*x.Mag
+		return fromNumber(math.ceil(n))
+	end
 	if isNan(x.Mag) or x.Mag == HUGE then return cloneValue(x) end
 	if isIntegerTrusted(x) then return cloneValue(x) end
 	local n = toFiniteNumberOrNil(x)
@@ -3562,11 +3794,15 @@ function ApexNum.ceil(value: Input): Value
 end
 
 function ApexNum.trunc(value: Input): Value
-	if typeof_(value) == "number" then
+	if type(value) == "number" then
 		local n = value :: number
 		return fromNumber(if n < 0 then ceil(n) else floor(n))
 	end
-	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	local x = if type(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
+		local n = x.Sign*x.Mag
+		return fromNumber(if n < 0 then math.ceil(n) else math.floor(n))
+	end
 	if isNan(x.Mag) or x.Mag == HUGE then return cloneValue(x) end
 	if isIntegerTrusted(x) then return cloneValue(x) end
 	local n = toFiniteNumberOrNil(x)
@@ -3576,11 +3812,15 @@ function ApexNum.trunc(value: Input): Value
 end
 
 function ApexNum.round(value: Input): Value
-	if typeof_(value) == "number" then
+	if type(value) == "number" then
 		local n = value :: number
 		return fromNumber(math.round(n))
 	end
-	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	local x = if type(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
+		local n = x.Sign*x.Mag
+		return fromNumber(math.round(n))
+	end
 	if isNan(x.Mag) or x.Mag == HUGE then return cloneValue(x) end
 	if isIntegerTrusted(x) then return cloneValue(x) end
 	local n = toFiniteNumberOrNil(x)
@@ -3590,14 +3830,19 @@ function ApexNum.round(value: Input): Value
 end
 
 function ApexNum.fract(value: Input): Value
-	if typeof_(value) == "number" then
+	if type(value) == "number" then
 		local n = value :: number
 		local t = if n < 0 then ceil(n) else floor(n)
 		return fromNumber(n - t)
 	end
-	local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	local x = if type(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+	if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
+		local n = x.Sign*x.Mag
+		return fromNumber(n - (if n < 0 then math.ceil(n) else math.floor(n)))
+	end
 	if isNan(x.Mag) or x.Mag == HUGE then return makeNaN() end
 	if isIntegerTrusted(x) then return makeZero() end
+	if isReciprocalTrusted(x) then return cloneValue(x) end
 	local n = toFiniteNumberOrNil(x)
 	if n == nil then return if isReciprocalTrusted(x) then cloneValue(x) else makeNaN() end
 	local t = if n < 0 then ceil(n) else floor(n)
@@ -3617,6 +3862,10 @@ function ApexNum.signum(value: Input): number
 end
 
 isIntegerTrusted = function(x: Value): boolean
+	if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD then return x.Mag < HUGE and x.Mag == math.floor(x.Mag) end
+	if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 and x.Mag < HUGE then
+		return band(x.Flags,FLAG_RECIPROCAL) == 0 and x.Mag == math.floor(x.Mag)
+	end
 	if isNan(x.Mag) or x.Mag == HUGE then return false end
 	if x.Sign == 0 then return true end
 	if isReciprocalTrusted(x) then return false end
@@ -3642,8 +3891,14 @@ end
 -- Returns 0 for even, 1 for odd, nil when parity cannot be proven from the
 -- retained symbolic representation.
 parityTrusted = function(x: Value): number?
+	if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD then
+		local m = x.Mag
+		if m <= MAX_SAFE_INTEGER and m == math.floor(m) then return m%2 end
+		return nil
+	end
 	if isNan(x.Mag) or x.Mag == HUGE or isReciprocalTrusted(x) then return nil end
 	if x.Sign == 0 then return 0 end
+	if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Flags == 0 and x.Mag >= 1 and x.Mag <= MAX_SAFE_INTEGER and x.Mag == floor(x.Mag) then return 0 end
 	local n = toFiniteNumberOrNil(x)
 	if n ~= nil and not isApproximateTrusted(x) then
 		if n ~= floor(n) or abs(n) > MAX_SAFE_INTEGER then return nil end
@@ -4017,9 +4272,7 @@ function ApexNum.hyperHeight(value: Input): Value
 		whole = fromNumber(count[1] + 1)
 	else
 		-- Count stores height-1. Rebuild an Apex scalar and add one symbolically.
-		local tail: Coord = tcreate(max(0, #count - 1))
-		table.move(count, 2, #count, 1, tail)
-		if #tail > 0 then tail = freezeOwnedCoord(tail) else tail = EMPTY_COORD end
+		local tail = limbCache.tail(count)
 		whole = normalizeValue(makeRawTrusted(1, FLAG_APPROXIMATE, count[1], tail, EMPTY_COORD, EMPTY_COORD))
 		whole = addTrusted(whole, fromNumber(1), false)
 	end
@@ -4046,9 +4299,7 @@ function ApexNum.rank(value: Input): Value
 	local x=coerce(value); local r=x.Rank
 	if coordIsZero(r) then return fromNumber(0) end
 	if #r==1 then return fromNumber(r[1]) end
-	local tail: Coord = tcreate(#r - 1)
-	table.move(r, 2, #r, 1, tail)
-	tail = freezeOwnedCoord(tail)
+	local tail = limbCache.tail(r)
 	return normalizeValue(makeRawTrusted(1, FLAG_APPROXIMATE, r[1], tail, EMPTY_COORD, EMPTY_COORD))
 end
 
@@ -4056,9 +4307,7 @@ function ApexNum.count(value: Input): Value
 	local x=coerce(value); local c=x.Count
 	if coordIsZero(c) then return fromNumber(0) end
 	if #c==1 then return fromNumber(c[1]) end
-	local tail: Coord = tcreate(#c - 1)
-	table.move(c, 2, #c, 1, tail)
-	tail = freezeOwnedCoord(tail)
+	local tail = limbCache.tail(c)
 	return normalizeValue(makeRawTrusted(1, FLAG_APPROXIMATE, c[1], tail, EMPTY_COORD, EMPTY_COORD))
 end
 
@@ -4066,9 +4315,7 @@ function ApexNum.layer(value: Input): Value
 	local x=coerce(value); local l=x.Layer
 	if coordIsZero(l) then return fromNumber(0) end
 	if #l==1 then return fromNumber(l[1]) end
-	local tail: Coord = tcreate(#l - 1)
-	table.move(l, 2, #l, 1, tail)
-	tail = freezeOwnedCoord(tail)
+	local tail = limbCache.tail(l)
 	return normalizeValue(makeRawTrusted(1, FLAG_APPROXIMATE, l[1], tail, EMPTY_COORD, EMPTY_COORD))
 end
 
@@ -4159,7 +4406,7 @@ local FIRST_SUFFIXES = {
 local SUFFIX_ONES = {"", "U", "D", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No"}
 local SUFFIX_HUNDREDS = {"", "Ce", "Du", "Tr", "Qr", "Qn", "Se", "St", "Ot", "Ni"}
 local SUFFIX_TENS = {"", "Dc", "Vg", "Tg", "Qg", "Qx", "Sg", "Pg", "Og", "Ng"}
-local SUFFIX_CACHE: {[number]: string} = {}
+local SUFFIX_CACHE: {[number]: string} = tcreate(999)
 local function generatedSuffix(group: number): string?
 	if typeof_(group) ~= "number" or isNan(group) or isInf(group)
 		or group < 1 or group > ApexNum.SUFFIX_MAX_GROUP or group ~= floor(group) then
@@ -4824,6 +5071,54 @@ do
 	local metric = {[-10]="q",[-9]="r",[-8]="y",[-7]="z",[-6]="a",[-5]="f",[-4]="p",[-3]="n",[-2]="u",[-1]="m",[0]="","k","M","G","T","P","E","Z","Y","R","Q"}
 	local names = {" thousand"," million"," billion"," trillion"," quadrillion"," quintillion"," sextillion"," septillion"," octillion"," nonillion"," decillion"}
 	local letters = {}
+	-- Diagnostic scans run only on request, outside arithmetic and display paths.
+	function ApexNum.getCacheStats()
+		local c = limbCache
+		local texts,bytes,inputs,pairs,tails,small,alphaCount = 0,0,0,0,0,0,0
+		for _,v in c.text do texts += 1 bytes += #v end
+		for _ in c.canonical do inputs += 1 end
+		for i,a in c.left do
+			local b = c.right[i]
+			if b and (c.partner[a] == b or c.partner[b] == a) then pairs += 1 end
+		end
+		for _ in c.tails do tails += 1 end
+		for _ in SMALL_COORDS do small += 1 end
+		for _ in letters do alphaCount += 1 end
+		return {EncodedCoordinates=texts,EncodedBytes=bytes,ReservedBytes=c.bytes,ReservedSlots=c.strings,FrozenInputs=inputs,ComparisonPairs=pairs,CoordinateTails=tails,SmallCoordinates=small,AlphabeticSuffixes=alphaCount,ParsedValue=textCache.value~=nil,Decimal=textCache.decimal~="",Generation=c.epoch}
+	end
+
+	-- Preserve the FIFO order of still-live strings while removing holes left by GC.
+	function ApexNum.pruneCaches(): number
+		local c = limbCache
+		local keys,sizes,head,count = c.keys,c.sizes,c.head,c.strings
+		c.keys,c.sizes,c.head,c.strings,c.bytes = setmetatable({}, {__mode="v"}),{},1,0,0
+		for i=0,count-1 do
+			local slot = (head+i-1)%c.textLimit+1
+			local key = keys[slot]
+			if key and c.text[key] then
+				local n = c.strings+1
+				c.keys[n],c.sizes[n],c.strings,c.bytes = key,sizes[slot],n,c.bytes+sizes[slot]
+			end
+		end
+		return count-c.strings
+	end
+
+	function ApexNum.clearCaches()
+		local c = limbCache
+		-- Replace the weak indexes so their allocated capacity can be collected too.
+		for _,key in {"partner","canonical"} do c[key] = setmetatable({}, {__mode="kv"}) end
+		for _,key in {"order","text","flags","positions","tails"} do c[key] = setmetatable({}, {__mode="k"}) end
+		for _,key in {"keys","inputs","left","right","tailKeys"} do c[key] = setmetatable({}, {__mode="v"}) end
+		c.sizes,c.strings,c.bytes,c.head = {},0,0,1
+		c.pairSlot,c.inputSlot,c.tailSlot = 0,0,0
+		textCache.last,textCache.value,textCache.decimal,textCache.number = "",nil,"",0
+		letters = {}
+		local core = table.create(256)
+		table.move(SMALL_COORDS,1,256,1,core)
+		SMALL_COORDS = core
+		c.epoch += 1
+	end
+
 	local scales = { [0]=1,10,100,1000,10000,100000,1000000 }
 	local powers = {[0]=1}
 	for i = -10,102 do powers[i] = 10 ^ (3*i) end
@@ -4920,7 +5215,12 @@ do
 			if top >= 1000 and top < 1e15 then
 				local g = floor(log10(top)/3)
 				local digits = sformat(G_FORMATS[min(4,p)],top / powers[g])
-				if not sfind(digits,"e",1,true) then text = digits .. FIRST_SUFFIXES[g] end
+				local rounded = tonumber_(digits)
+				if rounded and rounded >= 1000 then
+					text = "1" .. FIRST_SUFFIXES[g+1]
+				elseif rounded then
+					text = (if sfind(digits,"e",1,true) then tostring_(rounded) else digits) .. FIRST_SUFFIXES[g]
+				end
 			end
 			if marker and #marker+#text <= room then return prefix .. marker .. text end
 			local head = if marker then "E^"..tostring_(depth) else "L"..compactIntegerForMeta(depth,max(1,room-1))
@@ -5062,12 +5362,16 @@ do
 		return classic(v,4,width,"standard")
 	end
 
-	local function fit(m: number, digits: number, room: number, limit: number): (string?, boolean)
+	local function fit(m: number, digits: number, room: number, limit: number, logSize: number?): (string?, boolean)
 		if room < 1 then return nil,false end
-		for i = min(digits,max(0,room-2)),0,-1 do
+		local whole = if m < 10 then 1 elseif m < 100 then 2 else 3
+		for i = min(digits,max(0,room-whole-1)),0,-1 do
 			local scale = scales[i]
 			local scaled = m*scale
-			local rounded = floor(scaled + 0.5 + scaled*FLOAT_EPSILON*2) / scale
+			-- Converting stored log10 magnitudes back to decimal can shift a halfway value by a few ulps.
+			local tolerance = scaled*FLOAT_EPSILON*2
+			if logSize then tolerance += math.min(0.0001,math.abs(logSize)*scaled*FLOAT_EPSILON*LN10) end
+			local rounded = floor(scaled + 0.5 + tolerance) / scale
 			if rounded >= limit then return "1",true end
 			if rounded == 0 then return nil,false end
 			local text = tostring_(rounded)
@@ -5115,7 +5419,7 @@ do
 			if unit then
 				local scale = powers[group]
 				local m = if n > 0 and scale then n/scale else 10 ^ (lg-3*group)
-				local text, carry = fit(m,digits,room-#unit,1000)
+				local text, carry = fit(m,digits,room-#unit,1000,if n == 0 then lg else nil)
 				if carry then
 					group += 1
 					lg = group*3
@@ -5126,7 +5430,7 @@ do
 		end
 		local exponent = floor(lg)
 		local ending = "e" .. tostring_(exponent)
-		local text, carry = fit(10 ^ (lg-exponent),digits,room-#ending,10)
+		local text, carry = fit(10 ^ (lg-exponent),digits,room-#ending,10,lg)
 		if carry then ending = "e" .. tostring_(exponent+1) end
 		if text and #text+#ending <= room then return prefix .. text .. ending end
 		if #ending <= room then return prefix .. "E" .. ssub(ending,2) end
@@ -5178,19 +5482,32 @@ do
 		if style == "raw" or style == "exact" then return ApexNum.toString end
 		local lastNumber, lastText = nil, ""
 		local lastKind = ""
+		local layerMag,layerFlags,layerSign,layerText,layerLimit = -1,0,0,"",0
 		local step = scales[digits]
 		local lastRounded,lastGroup = -1,-1
 		local cachedUnit = ""
-		local lastBudget = ApexNum.DEFAULT_MAX_FORMAT_CHARS
+		local lastBudget, epoch = ApexNum.DEFAULT_MAX_FORMAT_CHARS, limbCache.epoch
 		return function(value: NestedInput): string
 			-- Store only an immutable number and the final label. Never retain a player's table.
+			if epoch ~= limbCache.epoch or lastBudget ~= ApexNum.DEFAULT_MAX_FORMAT_CHARS then
+				lastBudget,epoch = ApexNum.DEFAULT_MAX_FORMAT_CHARS,limbCache.epoch
+				budget = budgetFor(style,width)
+				lastNumber,lastGroup,lastRounded,lastText,cachedUnit = nil,-1,-1,"",""
+				layerMag = -1
+			end
 			local key = nil
 			if type(value) == "number" then key = value
 			elseif isApexValue(value) then
 				local x = value :: Value
+				if x.Layer == COORD_1 and x.Rank == EMPTY_COORD then
+					if layerMag == x.Mag and layerFlags == x.Flags and layerSign == x.Sign and layerLimit == ApexNum.EXTENDED_MAX_GROUP then return layerText end
+					layerText = if custom then render(x,style,digits,budget) else f(x,places,width)
+					layerMag,layerFlags,layerSign,layerLimit = x.Mag,x.Flags,x.Sign,ApexNum.EXTENDED_MAX_GROUP
+					return layerText
+				end
 				if x.Flags == 0 and #x.Layer == 0 and #x.Rank == 0 and x.Mag < EXP_LIMIT then key = x.Mag*x.Sign end
 			end
-			if key ~= nil and key == lastNumber and lastKind == type(value) and lastBudget == ApexNum.DEFAULT_MAX_FORMAT_CHARS then return lastText end
+			if key ~= nil and key == lastNumber and lastKind == type(value) then return lastText end
 			if custom and key and key >= 1000 and key < 1e15 then
 				local group = if key < 1e6 then 1 elseif key < 1e9 then 2 elseif key < 1e12 then 3 else 4
 				local unit = if group == lastGroup then cachedUnit else suffix(style,group)
@@ -5698,11 +6015,16 @@ function ApexNum.lbchunk(payload: string, chunkBytes: number?): {string}
 end
 
 function ApexNum.lbjoin(chunks: {string}): string?
-	if typeof_(chunks) ~= "table" or #chunks == 0 then return nil end
-	for i = 1, #chunks do
-		if typeof_(chunks[i]) ~= "string" then return nil end
+	if type(chunks) ~= "table" or getmetatable(chunks) ~= nil then return nil end
+	local n = #chunks
+	if n == 0 then return nil end
+	local seen = 0
+	for k,v in chunks do
+		if type(k) ~= "number" or k < 1 or k > n or k ~= floor(k) or type(v) ~= "string" then return nil end
+		seen += 1
 	end
-	return tconcat(chunks)
+	if seen ~= n then return nil end
+	return tconcat(chunks,"",1,n)
 end
 
 function ApexNum.lbencodeChunks(value: Input, chunkBytes: number?): (number, {string})
@@ -5830,6 +6152,10 @@ end
 
 function ApexNum.geometricMean(values: {Input}): Value
 	if typeof_(values) ~= "table" or #values == 0 then return makeNaN() end
+	if #values == 1 then
+		local x = coerce(values[1])
+		return if x.Sign < 0 then makeNaN() else cloneValue(x)
+	end
 	local sum, err = 0, 0
 	for i=1,#values do
 		local n = values[i]
@@ -6039,7 +6365,16 @@ local function coordInvariant(c: any, name: string, deep: boolean): (boolean, st
 	if typeof_(c) ~= "table" then return false, name .. "-not-table" end
 	if not tisfrozen(c) then return false, name .. "-not-frozen" end
 
+	if getmetatable(c) ~= nil then return false,name.."-metatable" end
 	local len = #c
+	if deep then
+		local seen = 0
+		for k in c do
+			if type(k) ~= "number" or k < 1 or k > len or k ~= floor(k) then return false,name.."-invalid-key" end
+			seen += 1
+		end
+		if seen ~= len then return false,name.."-sparse" end
+	end
 	if len > 0 and c[len] == 0 then return false, name .. "-trailing-zero" end
 
 	for i = 1, len do
@@ -6053,6 +6388,7 @@ local function coordInvariant(c: any, name: string, deep: boolean): (boolean, st
 		if c[1] ~= floor(c[1]) then return false, name .. "-fractional-direct-coordinate" end
 	end
 
+	if len > 1 and (c[len] > MAX_SAFE_INTEGER or c[len] ~= floor(c[len])) then return false,name.."-invalid-depth" end
 	if deep and len > 0 then
 		local canonical = coordSanitizeExternal(c :: Coord)
 		if not coordEqual(c :: Coord, canonical) then
@@ -6119,6 +6455,7 @@ function ApexNum.validate(value: any, deep: boolean?): (boolean, string?)
 	if rankEmpty then
 		if #x.Count > 0 or x.Phase ~= 0 then return false, "rank-count-phase-mismatch" end
 	else
+		if coordCmp(x.Rank,COORD_2) < 0 then return false,"invalid-hyper-rank" end
 		if #x.Count == 0 and x.Phase == 0 then return false, "noncanonical-hyper-height-one" end
 	end
 
@@ -6789,6 +7126,9 @@ do
 		if not mutable(target) then return assignInto(target, ApexNum.pow(target, value)) end
 		if typeof_(value) == "number" then
 			local p = value :: number
+			if p == 3 or p == -1 or p == 1 or p == 0 or isApproximateTrusted(target) then
+				return assignInto(target,powNativeExponentTrusted(target,p))
+			end
 			local current = directNative(target)
 			if current ~= nil and not isNan(p) and not isInf(p) and (current >= 0 or p == floor(p)) then
 				local result = current ^ p
@@ -6837,6 +7177,9 @@ do
 		return assignInto(target, ApexNum.Fast.divNumber(target, n))
 	end
 	ApexNum.Fast.powNumberEq = function(target: Value, p: number): Value
+		if p == 3 or p == -1 or p == 1 or p == 0 or isApproximateTrusted(target) then
+			return assignInto(target,powNativeExponentTrusted(target,p))
+		end
 		local current = directNative(target)
 		if current ~= nil and not isNan(p) and not isInf(p) and (current >= 0 or p == floor(p)) then
 			local result = current ^ p
