@@ -2,7 +2,7 @@
 
 **Recursive large-number mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-2.8.4-blue)
+![Version](https://img.shields.io/badge/version-2.8.5-blue)
 ![Benchmark](https://img.shields.io/badge/v2.8.2_benchmark-569%2F569_passed-brightgreen)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Storage](https://img.shields.io/badge/storage-AP2-64748b)
@@ -10,11 +10,12 @@
 
 ApexNum is a standalone numerical library designed for incremental games, simulators, progression systems and economies that exceed the native floating-point range of Luau. It combines layered and recursive hyperoperation representations with optimized arithmetic, configurable display formatting and structural serialization.
 
-**Current version:** 2.8.4 (TurboCore) · **API:** 4 · **Storage:** 2
+**Current version:** 2.8.5 (TurboCore) · **API:** 4 · **Storage:** 2
 
 ## Contents
 
 - [Speed verification](#speed-verification)
+- [v2.8.5 optimization and bug-fix update](#v285-optimization-and-bug-fix-update)
 - [v2.8.4 math correctness update](#v284-math-correctness-update)
 - [v2.8.3 precision update](#v283-precision-update)
 - [Features](#features)
@@ -32,7 +33,7 @@ ApexNum is a standalone numerical library designed for incremental games, simula
 
 ## Speed verification
 
-The speed results below are historical v2.8.2 measurements; they have not been re-measured for v2.8.4.
+The speed results below are historical v2.8.2 measurements; they have not been re-measured for v2.8.5.
 
 The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenarios**, **221/221 exported functions covered**, and **zero failed or uncovered scenarios**.
 
@@ -44,6 +45,37 @@ The maintainer's Roblox Studio run of v2.8.2 reported **569/569 passing scenario
 | Execution mode label | Native requested |
 
 See the [speed verification README](benchmarks/README.md) for methodology, latency results, limitations and reproduction instructions. The [benchmark harness](benchmarks/ApexNum-v2.8.2-Function-RTT.server.luau) and [complete CSV](benchmarks/results/v2.8.2-native-requested.csv) are included. These are reported measurements from a single Studio run, not independent certification or a guarantee of timing on other hardware.
+
+## v2.8.5 optimization and bug-fix update
+
+- Boxed multiplication and division by signed unit values preserve recursive/hyper values and their approximation flags without unnecessary logarithm/exponent round trips. Division of a boxed unit by a finite nonzero value uses the reciprocal path.
+- `fromLayerValue(0, magnitude)` now agrees with the layer-zero constructor.
+- Single-element sum, product and mean return an independent result without unnecessary arithmetic or redundant boxing. Non-native reductions borrow already-boxed arrays when possible, allocate a writable copy only when needed, and do not repeat the failed native summation pass in `mean()`.
+- Repeated native decimal `fromStringInto()` calls now populate and reuse the bounded decimal cache. Returned mutable values do not alias cached state.
+- `Fast.mulNumber()` and `Fast.divNumber()` now use the direct one-layer scaling kernel when applicable, preserving the v2.8.4 rounding diagnostics.
+- Correctness: 82/82 regression checks plus 150,000 deterministic assertions in each of interpreted and native-codegen Luau execution (300,164 combined check/assertion executions, zero failures).
+
+### Paired microbenchmark (v2.8.4 vs v2.8.5)
+
+The [verified CI run](https://github.com/RobloxDev2027/ApexNum/actions/runs/49243053536) measured median ns/op over seven alternating samples per operation, with both versions on the same Linux runner using Luau 0.750 native code generation. The [benchmark script](tests/ApexNum-optimization-benchmark.luau) uses an independently loaded baseline from the v2.8.4 commit.
+
+| Operation | v2.8.4 ns/op | v2.8.5 ns/op | Time reduction |
+| --- | ---: | ---: | ---: |
+| Boxed hyper multiply by 1 | 607.01 | 122.40 | 79.84% |
+| Boxed hyper divide by 1 | 688.69 | 126.92 | 81.57% |
+| Singleton sum | 206.91 | 85.76 | 58.55% |
+| Singleton product | 231.51 | 86.40 | 62.68% |
+| Repeated decimal parse into | 131.43 | 65.35 | 50.28% |
+| Fast large multiply by number | 213.14 | 118.79 | 44.27% |
+| Fast large divide by number | 210.39 | 117.27 | 44.26% |
+| 64-item layered positive sum | 9699.99 | 9751.64 | -0.53% |
+| 64-item layered positive mean | 9776.13 | 9753.68 | 0.23% |
+| 64-item native sum | 2030.82 | 2030.68 | 0.01% |
+| 64-item layered mixed sum | 56929.18 | 56952.34 | -0.04% |
+| Native add | 95.63 | 93.68 | 2.04% |
+| Native multiply | 93.29 | 93.57 | -0.30% |
+
+Negative reductions are measured slowdowns; small differences are not evidence of a meaningful performance change. An earlier candidate showed a mixed-sign reduction slowdown, which was removed in the revised implementation. These measurements are not Roblox Studio timing results or a heap-memory benchmark. API 4 and AP2 storage are unchanged; digit-exact arbitrary precision is not introduced.
 
 ## v2.8.4 math correctness update
 
@@ -509,4 +541,4 @@ Report reproducible issues through [GitHub Issues](https://github.com/RobloxDev2
 
 ---
 
-**ApexNum · v2.8.4 TurboCore · RobloxDev2027**
+**ApexNum · v2.8.5 TurboCore · RobloxDev2027**
