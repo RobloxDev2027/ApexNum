@@ -2,7 +2,7 @@
 --!native
 
 --[[
-    ApexNum v2.8.4 "TurboCore"
+    ApexNum v2.8.5 "TurboCore"
     =====================
 
     Clean production rewrite of ApexNum. v1 deliberately removes the v0.x
@@ -76,7 +76,7 @@
 
 local ApexNum = {}
 
-ApexNum.VERSION = "2.8.4"
+ApexNum.VERSION = "2.8.5"
 ApexNum.API_VERSION = 4
 ApexNum.STORAGE_VERSION = 2
 ApexNum.MATH_VERSION = 7
@@ -85,14 +85,14 @@ ApexNum.STRING_VERSION = 3
 ApexNum.FORMAT_VERSION = 8
 ApexNum.LB_VERSION = 2
 ApexNum.REPRESENTATION = "double-double"
-ApexNum.RELEASE_ID = "2026121315"
+ApexNum.RELEASE_ID = "2026121316"
 ApexNum.USES_TABLE_VALUES = true
 ApexNum.USES_METATABLES = false
 ApexNum.USES_BUFFERS = false
 ApexNum.COORDINATES_COPY_ON_WRITE = true
 ApexNum.COORDINATES_FROZEN = true
-ApexNum.PERFORMANCE_VERSION = 20
-ApexNum.MATH_CORRECTNESS_VERSION = 13
+ApexNum.PERFORMANCE_VERSION = 21
+ApexNum.MATH_CORRECTNESS_VERSION = 14
 ApexNum.VALIDATION_VERSION = 7
 
 local MIN_NORMAL = 2.2250738585072014e-308
@@ -1478,6 +1478,11 @@ end
 function ApexNum.fromLayerValue(layerValue: Input, magnitude: number?, sign: number?): Value
 	if not validOptionalSign(sign) then return makeNaN() end
 	local layerScalar = coerce(layerValue)
+	if layerScalar.Sign == 0 then
+		local m = magnitude or 10
+		if isNan(m) or m < 0 then return makeNaN() end
+		return fromNumber((sign or 1) * m)
+	end
 	local c, approximate = scalarToCoord(layerScalar)
 	if c == nil then return makeNaN() end
 	if activeCoordLimbLimit ~= nil and #c > activeCoordLimbLimit then return makeNaN() end
@@ -2568,6 +2573,13 @@ mulTrusted = function(x: Value, y: Value): Value
 
 	local resultSign = x.Sign * y.Sign
 	if x.Mag == HUGE or y.Mag == HUGE then return makeInfinity(resultSign) end
+	-- A boxed unit is an exact identity, including recursive and hyper values.
+	if x.Mag == 1 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD then
+		return withApproxFrom1(if x.Sign < 0 then negTrusted(y) else cloneValue(y), x)
+	end
+	if y.Mag == 1 and y.Layer == EMPTY_COORD and y.Rank == EMPTY_COORD then
+		return withApproxFrom1(if y.Sign < 0 then negTrusted(x) else cloneValue(x), y)
+	end
 
 	if (x.Layer == COORD_1 and x.Mag > 309) or (y.Layer == COORD_1 and y.Mag > 309) then
 		local direct = layerProduct(x,y,false)
@@ -2676,6 +2688,13 @@ divTrusted = function(x: Value, y: Value): Value
 	if x.Mag == HUGE and y.Mag == HUGE then return makeNaN() end
 	if x.Mag == HUGE then return makeInfinity(x.Sign * y.Sign) end
 	if y.Mag == HUGE then return makeZero() end
+	if y.Mag == 1 and y.Layer == EMPTY_COORD and y.Rank == EMPTY_COORD then
+		return withApproxFrom1(if y.Sign < 0 then negTrusted(x) else cloneValue(x), y)
+	end
+	if x.Mag == 1 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD then
+		local inverse = recipTrustedValue(y)
+		return withApproxFrom1(if x.Sign < 0 then negTrusted(inverse) else inverse, x)
+	end
 
 	if (x.Layer == COORD_1 and x.Mag > 309) or (y.Layer == COORD_1 and y.Mag > 309) then
 		local direct = layerProduct(x,y,true)
@@ -5857,6 +5876,10 @@ ApexNum.Fast = {
 			local product = an * n
 			if abs(product) >= MIN_NORMAL and abs(product) < HUGE then return withApproxFrom1(fromNumber(product), a) end
 		end
+		if a.Layer == COORD_1 and am > 309 then
+			local out = scaleLarge(a,n,false,false)
+			if out then return out end
+		end
 		return mulTrusted(a, fromNumber(n))
 	end,
 	div = function(a: Value, b: Value): Value
@@ -5878,6 +5901,10 @@ ApexNum.Fast = {
 			local an = if a.Sign == 0 then 0 else (if band(a.Flags, FLAG_RECIPROCAL) ~= 0 then 1 / am else am) * a.Sign
 			local quotient = an / n
 			if abs(quotient) >= MIN_NORMAL and abs(quotient) < HUGE then return withApproxFrom1(fromNumber(quotient), a) end
+		end
+		if a.Layer == COORD_1 and am > 309 then
+			local out = scaleLarge(a,n,true,false)
+			if out then return out end
 		end
 		return divTrusted(a, fromNumber(n))
 	end,
@@ -6363,28 +6390,34 @@ do
 		return nil
 	end
 
-function ApexNum.sum(values: {Input}): Value
-	if typeof_(values) ~= "table" then return makeNaN() end
-	local fast = sumNative(values)
-	if fast then return fromNumber(fast) end
+local function sumFallback(values: {Input}): Value
+	-- Stream the common same-sign reduction without an intermediate array.
+	-- Only allocate and sort if cancellation between opposite signs is possible.
+	local size = #values
+	local out = makeZero()
+	local sign = 0
+	local mixed = false
+	for i = 1, size do
+		local x = coerce(values[i])
+		if isNan(x.Mag) then return makeNaN() end
+		if x.Sign ~= 0 then
+			if sign ~= 0 and x.Sign ~= sign then
+				mixed = true
+				break
+			end
+			sign = x.Sign
+			out = addTrusted(out, x, false)
+		end
+	end
+	if not mixed then return out end
 
-	-- The fallback cancels represented equal-and-opposite terms before a
-	-- small addend can be discarded by a much larger intermediate result.
-	-- Only mixed-sign non-native reductions require sorting; the original
-	-- compensated native path and same-sign fallback remain unchanged.
-	local items: {Value} = tcreate(#values)
-	local positive, negative = false, false
-	for i = 1, #values do
+	local items: {Value} = tcreate(size)
+	for i = 1, size do
 		local x = coerce(values[i])
 		if isNan(x.Mag) then return makeNaN() end
 		items[i] = x
-		if x.Sign > 0 then positive = true elseif x.Sign < 0 then negative = true end
 	end
-	local out = makeZero()
-	if not positive or not negative then
-		for i = 1, #items do out = addTrusted(out, items[i], false) end
-		return out
-	end
+	out = makeZero()
 	table.sort(items, function(a: Value, b: Value): boolean
 		if a.Sign == 0 then return false end
 		if b.Sign == 0 then return true end
@@ -6419,12 +6452,21 @@ function ApexNum.sum(values: {Input}): Value
 	return out
 end
 
+function ApexNum.sum(values: {Input}): Value
+	if typeof_(values) ~= "table" then return makeNaN() end
+	if #values == 1 then return cloneValue(coerce(values[1])) end
+	local fast = sumNative(values)
+	if fast then return fromNumber(fast) end
+	return sumFallback(values)
+end
+
 function ApexNum.product(values: {Input}): Value
 	if typeof_(values) ~= "table" then return makeNaN() end
+	if #values == 1 then return cloneValue(coerce(values[1])) end
 	local fast = productNative(values)
 	if fast then return fromNumber(fast) end
-	local out = makeOne()
-	for i = 1, #values do out = mulTrusted(out, coerce(values[i])) end
+	local out = cloneValue(coerce(values[1]))
+	for i = 2, #values do out = mulTrusted(out, coerce(values[i])) end
 	return out
 end
 
@@ -6436,7 +6478,7 @@ function ApexNum.mean(values: {Input}): Value
 		if math.abs(total) >= 1 and math.abs(total) < EXP_LIMIT then return fromNumber(total / #values) end
 		return ApexNum.div(fromNumber(total), #values)
 	end
-	return ApexNum.div(ApexNum.sum(values), #values)
+	return ApexNum.div(sumFallback(values), #values)
 end
 end
 
@@ -7359,7 +7401,10 @@ do
 				end
 			end
 			local n = tonumber(text)
-			if n and math.abs(n) >= 1e-15 and math.abs(n) <= MAX_SAFE_INTEGER then return ApexNum.fromNumberInto(target,n) end
+			if n and math.abs(n) >= 1e-15 and math.abs(n) <= MAX_SAFE_INTEGER then
+				if #text <= 96 then textCache.decimal,textCache.number = text,n end
+				return ApexNum.fromNumberInto(target,n)
+			end
 		end
 		return assignInto(target, textCache.read(text, true))
 	end
