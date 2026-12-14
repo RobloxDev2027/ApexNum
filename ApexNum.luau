@@ -6391,33 +6391,35 @@ do
 	end
 
 local function sumFallback(values: {Input}): Value
-	-- Stream the common same-sign reduction without an intermediate array.
-	-- Only allocate and sort if cancellation between opposite signs is possible.
+	-- Keep already-boxed inputs borrowed until we actually need writable
+	-- storage. Non-native coercions are materialized once; mixed-sign sorting
+	-- never mutates the caller's array.
 	local size = #values
-	local out = makeZero()
-	local sign = 0
-	local mixed = false
+	local items: {Value}? = nil
+	local positive, negative = false, false
 	for i = 1, size do
-		local x = coerce(values[i])
+		local item = values[i]
+		local x = coerce(item)
 		if isNan(x.Mag) then return makeNaN() end
-		if x.Sign ~= 0 then
-			if sign ~= 0 and x.Sign ~= sign then
-				mixed = true
-				break
-			end
-			sign = x.Sign
-			out = addTrusted(out, x, false)
+		if items ~= nil then
+			items[i] = x
+		elseif x ~= item then
+			items = tcreate(size)
+			for j = 1, i - 1 do items[j] = values[j] :: Value end
+			items[i] = x
 		end
+		if x.Sign > 0 then positive = true elseif x.Sign < 0 then negative = true end
 	end
-	if not mixed then return out end
-
-	local items: {Value} = tcreate(size)
-	for i = 1, size do
-		local x = coerce(values[i])
-		if isNan(x.Mag) then return makeNaN() end
-		items[i] = x
+	local out = makeZero()
+	local boxed = items or (values :: {Value})
+	if not positive or not negative then
+		for i = 1, size do out = addTrusted(out, boxed[i], false) end
+		return out
 	end
-	out = makeZero()
+	if items == nil then
+		items = tcreate(size)
+		for i = 1, size do items[i] = boxed[i] end
+	end
 	table.sort(items, function(a: Value, b: Value): boolean
 		if a.Sign == 0 then return false end
 		if b.Sign == 0 then return true end
