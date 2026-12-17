@@ -3,12 +3,17 @@
 **Extended-range mathematics for Roblox and Luau.**
 
 ![Version](https://img.shields.io/badge/version-4.6.0-blue)
+![Candidate](https://img.shields.io/badge/candidate-4.8.0-orange)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Stress workloads](https://img.shields.io/badge/recorded_stress_calls-289M-blue)
 
 ApexNum is a numerical engine for incremental games, simulators, progression systems and economies that exceed native floating-point range. It combines layered and recursive number representations, hyperoperations, Bowers exploding arrays, exact decimal and rational arithmetic, configurable formatting and versioned serialization.
 
 [Download Roblox model](ApexNum-v4.6.0.rbxmx) · [Benchmark results](benchmarks/results/v4.6.0-million.csv)
+
+**Release status:** v4.6.0 is the published module; v4.8.0 is the latest benchmarked candidate. Its Studio validation and production distribution are pending.
+
+[Latest candidate benchmark report](benchmarks/results/v4.8.0-summary.md)
 
 ## Contents
 
@@ -22,6 +27,7 @@ ApexNum is a numerical engine for incremental games, simulators, progression sys
 - [Persistence and binary storage](#persistence-and-binary-storage)
 - [Roblox integration](#roblox-integration)
 - [Performance verification](#v460-performance-verification)
+- [v4.8.0 candidate performance and memory](#v480-candidate--performance-and-memory)
 - [Precision and limitations](#precision-and-limitations)
 
 ## Installation
@@ -350,6 +356,32 @@ The [recorded benchmark CSV](benchmarks/results/v4.6.0-million.csv) contains 289
 
 Initial paired classifications: 113 faster, 142 within 10%, and 34 slower. Retests are included in the CSV; promoteMany remained approximately 6.9% slower in its long retest. These are workload-specific recorded measurements, not independent certification, exhaustive correctness tests, or matched competitor benchmarks. Cache state, input size and runtime can affect results.
 
+
+## v4.8.0 candidate — performance and memory
+
+The [full benchmark summary](benchmarks/results/v4.8.0-summary.md) documents the v4.8.0 candidate from the source archive, not the currently published v4.6.0 module. Measurements are historical, not a fresh Roblox Studio run.
+
+311 callable names and 10 additional workloads were covered. Normal workloads used 20 batches of 50,000 calls per available version; benchmark/selfCheck used 2,000 calls and benchmarkDetailed used 20. P95 is across batch averages, not individual calls. Debian 13 x86-64, virtual Xeon Platinum 8573C, Luau CLI --codegen. Concurrent screening followed by sequential retests.
+
+| Workload | 4.7.1 median ns | 4.8.0 median ns |
+|---|---:|---:|
+| fromNumber | 173.24 | 139.05 |
+| toNumber | 69.71 | 71.32 |
+| Fast.add | 263.27 | 202.41 |
+| Fast.sub | 282.24 | 211.62 |
+| Fast.mul | 251.02 | 194.38 |
+| Fast.div | 254.77 | 199.85 |
+| BEAF.evaluate | 291.95 | 225.62 |
+| format | 113.58 | 112.32 |
+| isApexNum | 30.72 | 40.34 |
+
+Retained heap for one million independent boxes, including holding array: 562499 KiB to 312499 KiB (44.4% reduction). One million distinct symbolic joins: 674911 KiB in both versions. These are CLI heap measurements, not Roblox process memory.
+
+Archived QA reports passing local save sequence, metadata and self-checks, 305 compatibility APIs, AX2 arithmetic, 10,000 stale revisions, 2,000 slice ranges, 80 shared joins, and final 311 calls. Live Studio, DataStore durability, private save migration and fresh performance verification remain pending. Do not treat this report as a release or a guarantee of mathematical correctness.
+
+### Reproducing benchmarks in Studio
+
+Use an isolated test place, require the exact version under test, warm up each workload, and time batches using `os.clock()`. Record the runtime version, hardware, input representation, iteration count, median and tail batch latency. Sample `gcinfo()` outside timed batches and report heap deltas separately from serialized byte counts. Validate outputs independently of timing. Never run million-call benchmarks in a production server.
 
 ## Precision and limitations
 
