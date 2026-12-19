@@ -2,18 +2,18 @@
 
 **Extended-range mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-4.6.0-blue)
-![Candidate](https://img.shields.io/badge/candidate-4.8.0-orange)
+![Version](https://img.shields.io/badge/version-4.8.0-blue)
+![Patch](https://img.shields.io/badge/patch-format%20hotfix-blue)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
 ![Stress workloads](https://img.shields.io/badge/recorded_stress_calls-289M-blue)
 
 ApexNum is a numerical engine for incremental games, simulators, progression systems and economies that exceed native floating-point range. It combines layered and recursive number representations, hyperoperations, Bowers exploding arrays, exact decimal and rational arithmetic, configurable formatting and versioned serialization.
 
-[Download Roblox model](ApexNum-v4.6.0.rbxmx) · [Benchmark results](benchmarks/results/v4.6.0-million.csv)
+[Download Roblox model](ApexNum-v4.8.0-format-hotfix.rbxmx) · [Benchmark results](benchmarks/results/v4.6.0-million.csv)
 
-**Release status:** v4.6.0 is the published module; v4.8.0 is the latest benchmarked candidate. Its Studio validation and production distribution are pending.
+**Release status:** v4.8.0 with the formatter hotfix is published on `main` as both the standalone Luau module and the Roblox model. Fresh Studio validation and production deployment testing remain pending.
 
-[Latest candidate benchmark report](benchmarks/results/v4.8.0-summary.md)
+[Historical v4.8.0 benchmark report](benchmarks/results/v4.8.0-summary.md)
 
 ## Contents
 
@@ -27,12 +27,12 @@ ApexNum is a numerical engine for incremental games, simulators, progression sys
 - [Persistence and binary storage](#persistence-and-binary-storage)
 - [Roblox integration](#roblox-integration)
 - [Performance verification](#v460-performance-verification)
-- [v4.8.0 candidate performance and memory](#v480-candidate--performance-and-memory)
+- [v4.8.0 performance and memory](#v480-performance-and-memory)
 - [Precision and limitations](#precision-and-limitations)
 
 ## Installation
 
-1. Download the versioned [ApexNum v4.6.0 Roblox model](ApexNum-v4.6.0.rbxmx).
+1. Download the versioned [ApexNum v4.8.0 format hotfix Roblox model](ApexNum-v4.8.0-format-hotfix.rbxmx).
 2. Insert the model into Roblox Studio.
 3. Place the root ApexNum ModuleScript in ReplicatedStorage, retaining all child modules.
 4. Require the root module from a Script or LocalScript.
@@ -117,6 +117,18 @@ Use `eq`, `lt`, `lte`, `gt`, `gte` and `cmp` instead of comparing the underlying
 ## Formatting
 
 Display formatting is separate from arithmetic and serialization. Formatting may round or abbreviate a value without changing its stored representation.
+
+### v4.8.0 format hotfix
+
+The hotfix targets compact display formatting, including fractional abbreviated exponents and mantissa preservation for large scientific values. For example, a compact exponent can be displayed as `1.34E8.76B` rather than dropping its fractional digits. The display notation is intentionally lossy; use `toString` for structural output and persistence. The patch does not introduce a new serialization format.
+
+```luau
+local Huge = Apex.new("1.34e8760000000")
+print(Apex.format(Huge, 2, "standard"))
+print(Apex.toString(Huge))
+```
+
+Exact display output depends on the selected style and precision. Historical benchmarks below are not fresh hotfix measurements.
 
 ```luau
 local Value = Apex.new("1.4988e2999")
@@ -357,9 +369,9 @@ The [recorded benchmark CSV](benchmarks/results/v4.6.0-million.csv) contains 289
 Initial paired classifications: 113 faster, 142 within 10%, and 34 slower. Retests are included in the CSV; promoteMany remained approximately 6.9% slower in its long retest. These are workload-specific recorded measurements, not independent certification, exhaustive correctness tests, or matched competitor benchmarks. Cache state, input size and runtime can affect results.
 
 
-## v4.8.0 candidate — performance and memory
+## v4.8.0 performance and memory
 
-The [full benchmark summary](benchmarks/results/v4.8.0-summary.md) documents the v4.8.0 candidate from the source archive, not the currently published v4.6.0 module. Measurements are historical, not a fresh Roblox Studio run.
+The [full benchmark summary](benchmarks/results/v4.8.0-summary.md) documents the pre-hotfix v4.8.0 source archive. Measurements are historical and have not been rerun against the formatter hotfix or in Roblox Studio.
 
 311 callable names and 10 additional workloads were covered. Normal workloads used 20 batches of 50,000 calls per available version; benchmark/selfCheck used 2,000 calls and benchmarkDetailed used 20. P95 is across batch averages, not individual calls. Debian 13 x86-64, virtual Xeon Platinum 8573C, Luau CLI --codegen. Concurrent screening followed by sequential retests.
 
@@ -394,4 +406,4 @@ Use an isolated test place, require the exact version under test, warm up each w
 
 ## Distribution and history
 
-The versioned Roblox model linked above is the current v4.6.0 distribution. Older standalone source files and CI scripts may target earlier releases. See the repository commit history for historical documentation and benchmark methodology.
+The versioned Roblox model linked above is the current v4.8.0 format-hotfix distribution. The standalone [ApexNum.luau](ApexNum.luau) is also available. Older standalone source files and CI scripts may target earlier releases. See the repository commit history for historical documentation and benchmark methodology.
