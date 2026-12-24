@@ -2,16 +2,16 @@
 
 **Extended-range mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-4.8.0-blue)
-![Patch](https://img.shields.io/badge/patch-format%20hotfix-blue)
+![Version](https://img.shields.io/badge/version-5.3.0--rc.1-blue)
+![Status](https://img.shields.io/badge/status-release%20candidate-orange)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
-![Stress workloads](https://img.shields.io/badge/recorded_stress_calls-289M-blue)
+![QA](https://img.shields.io/badge/recorded_assertions-61.1M-blue)
 
 ApexNum is a numerical engine for incremental games, simulators, progression systems and economies that exceed native floating-point range. It combines layered and recursive number representations, hyperoperations, Bowers exploding arrays, exact decimal and rational arithmetic, configurable formatting and versioned serialization.
 
-[Download Roblox model](ApexNum-v4.8.0-format-hotfix.rbxmx) · [Benchmark results](benchmarks/results/v4.6.0-million.csv)
+[Standalone module](ApexNum.luau) · [Latest QA benchmarks](benchmarks/results/v5.3.0-rc.1-summary.md) · [Changelog](CHANGELOG.md)
 
-**Release status:** v4.8.0 with the formatter hotfix is published on `main` as both the standalone Luau module and the Roblox model. Fresh Studio validation and production deployment testing remain pending.
+**Release status:** v5.3.0-rc.1 is a release candidate. Recorded CLI QA is available; actual Studio and live DataStore validation remain pending.
 
 [Historical v4.8.0 benchmark report](benchmarks/results/v4.8.0-summary.md)
 
@@ -32,10 +32,9 @@ ApexNum is a numerical engine for incremental games, simulators, progression sys
 
 ## Installation
 
-1. Download the versioned [ApexNum v4.8.0 format hotfix Roblox model](ApexNum-v4.8.0-format-hotfix.rbxmx).
-2. Insert the model into Roblox Studio.
-3. Place the root ApexNum ModuleScript in ReplicatedStorage, retaining all child modules.
-4. Require the root module from a Script or LocalScript.
+1. Copy the standalone [ApexNum.luau](ApexNum.luau) into a ModuleScript named ApexNum.
+2. Place it in ReplicatedStorage.
+3. Require the module from a Script or LocalScript.
 
 ```luau
 --!strict
@@ -182,6 +181,8 @@ The arrow argument order is base, rank, height. Rank 1 denotes exponentiation, r
 
 ### Bowers exploding arrays
 
+See the [v5.3 BEAF syntax and limits](docs/BEAF.md) for nested rows, powers and compressed repetitions.
+
 The BEAF namespace provides explicit parsing, evaluation and symbolic representation. A row such as `{2,3,2}` represents a base-two tower of height three.
 
 ```luau
@@ -319,6 +320,8 @@ Compact storage supports only compatible representations. Binary packing can als
 
 ### Leaderboards
 
+See the [AL5 protocol and migration guide](docs/AL5.md). Raw rows now use AL5; unranked rows have nil scores and must not be written to an OrderedDataStore.
+
 ```luau
 local Coins = Apex.new("1e5000")
 local Score, Payload = Apex.lbencode(Coins)
@@ -348,6 +351,10 @@ print(Display)
 ```
 
 For diagnostics, use `validate`, `isNaN`, `isInfinity`, `isApproximate`, `rangeInfo`, `getCacheStats` and `selfCheck`. Do not run expensive diagnostic suites in a per-frame loop.
+
+## v5.3.0-rc.1 performance verification
+
+The [latest recorded QA report](benchmarks/results/v5.3.0-rc.1-summary.md) includes 61.1 million successful assertions, AL3 encode/decode time reductions of 45.2%/47.95% against v5.2, and an 8.05% flat-row parsing regression. CLI results are not live Roblox measurements.
 
 ## v4.6.0 performance verification
 
