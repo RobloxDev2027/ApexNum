@@ -1,6 +1,8 @@
 # ApexNum
 
-**Extended-range mathematics for Roblox and Luau.**
+**Extended-range mathematics for Roblox and Luau**
+
+From ordinary game currencies to recursive numerical hierarchies and symbolic hyperoperations.
 
 ![Version](https://img.shields.io/badge/version-5.3.0--rc.2-blue)
 ![Status](https://img.shields.io/badge/status-release%20candidate-orange)
@@ -12,6 +14,18 @@ ApexNum combines layered and recursive binary64 numbers, hyperoperations, symbol
 **v5.3.0-rc.2 is a release candidate**, not a stable release. The saved QA suite records 10.3 million assertions with zero failures in four main campaigns. Real Roblox Studio and live DataStore validation remain pending.
 
 [Module](ApexNum.luau) · [Roblox model](ApexNum-v5.3.0-rc.2.rbxmx) · [API](docs/API.md) · [BEAF](docs/BEAF.md) · [Serialization](docs/Serialization.md) · [Limb limits](docs/Limits.md) · [QA report](benchmarks/results/v5.3.0-rc.2-summary.md) · [Changelog](CHANGELOG.md)
+
+## Overview
+
+| Engine | Purpose |
+|---|---|
+| Layered binary64 | Fast extended-range arithmetic |
+| Recursive coordinates | Compressed numerical hierarchies |
+| BEAF | Symbolic exploding arrays and bounded exact evaluation |
+| Exact / Rational | Bounded decimal and rational arithmetic |
+| AL3 / AL4 / AL5 | Versioned leaderboard payloads |
+
+**Quick links:** [Getting started](#installation) · [Arithmetic](#numbers-and-arithmetic) · [BEAF](#hyperoperations-and-beaf) · [Limits](#limb-limits-and-uncapped-coordinates) · [Performance](#recorded-performance-and-qa) · [Testing](#expanded-qa-suite)
 
 ## Installation
 
@@ -172,3 +186,27 @@ Linux x86-64 Luau CLI, -O2 and native code generation; eight fresh processes per
 [Complete QA report](benchmarks/results/v5.3.0-rc.2-summary.md) · [Benchmark TSV](benchmarks/results/v5.3.0-rc.2-bench.tsv) · [Raw timings](benchmarks/results/v5.3.0-rc.2-bench-raw.tsv) · [Reproducible QA archive](qa/ApexNum-v5.3.0-rc.2-QA.zip)
 
 Extract the QA archive and follow its README to rerun on matching Luau CLI executables. Its Studio scripts are intended for isolated test places. Historical reports: [v5.3.0-rc.1](benchmarks/results/v5.3.0-rc.1-summary.md), [v4.8.0](benchmarks/results/v4.8.0-summary.md), [v4.6.0](benchmarks/results/v4.6.0-million.csv). These results describe recorded workloads, not guaranteed production performance or comparisons with other libraries.
+
+## Expanded QA suite
+
+The [expanded deterministic harness](qa/FullQA.luau) targets 50 million checks. **It has not yet been executed or runtime-validated.** Its counts are planned checks, not passing results.
+
+| Campaign | Checks |
+|---|---:|
+| BEAF | 8,000,000 |
+| Arithmetic | 12,000,000 |
+| Exact precision | 8,000,000 |
+| Coordinate representation | 5,000,000 |
+| Serialization | 5,000,000 |
+| Comparison | 5,000,000 |
+| Malformed syntax | 4,000,000 |
+| String round trips | 3,000,000 |
+| **Total** | **50,000,000** |
+
+From the repository root, using a native-enabled Luau CLI:
+
+```sh
+luau --codegen -O2 qa/FullQA.luau > full-results.txt
+```
+
+Failures include the campaign, iteration and reproducible seed. Run the original QA archive separately for deep BEAF limits, independent integer-oracle checks, speed and heap measurements. The expanded harness samples bounded inputs and is not a proof of universal mathematical correctness. Review any failing test against the documented API before classifying it as an engine defect.
