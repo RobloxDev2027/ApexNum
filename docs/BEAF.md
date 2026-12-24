@@ -1,30 +1,73 @@
-# BEAF — v5.3.0-rc.1
+# BEAF — v5.3.0-rc.2
 
-ApexNum supports flat comma-separated positive integer rows, nested rows, right-associated powers and compressed repetitions. Nested syntax and powers are ApexNum extensions, not general multidimensional Bowers notation.
+## Exact coordinates and whole rows
 
 ```luau
 local A = require(game.ReplicatedStorage.ApexNum)
 local B = A.BEAF
 local row = assert(B.parse("{3,{2,3}}"))
-print(B.toString(row), B.evaluateExact(row)) -- {3,{2,3}} and 6561
-local chain = assert(B.parse("{1,2,3,4,5,6,7,8,9,10}"))
+local first, firstError = B.exactTerm(row, 1)
+local second, secondError = B.exactTerm(row, 2)
+local whole, rowError = B.evaluateExact(row)
+assert(first and second and whole, firstError or secondError or rowError)
+print(first, second, whole) -- 3 8 6561
+
 local power = assert(B.parse("{{2,3}^2^2}"))
-print(B.exactTerm(power, 1)) -- 4096
+local digits = B.exactTerm(power, 1)
+print(digits) -- 4096
 ```
 
-Use BEAF.parse to preserve structure; fromString may reduce a row to an ordinary value. A single coordinate denotes itself, two denote exponentiation, and three use the last coordinate as the up-arrow rank. Longer arrays retain limited linear reduction. A term may have an optional *count repetition suffix. Zero, negative literals, leading zeros and empty fields are rejected. Use compact syntax without whitespace.
+Indices start at 1. The first row represents 3 raised to the power 8. The second contains a single term equal to 8 raised to the power 4. Exact methods return decimal strings plus an optional error. A direct print of all returned values can include nil on success. Assigning the first result to a local or wrapping the call in another pair of parentheses prints just the digits.
 
-| API | Meaning |
+## BEAF methods
+
+| Method | Use |
 |---|---|
-| BEAF.at(row,i) | Safe positive integer or nil |
-| BEAF.term(row,i) | Coordinate spelling |
-| BEAF.exactTerm(row,i) | Certified decimal text on supported terms or nil and reason |
-| BEAF.evaluateExact(row) | Certified integer text on supported reductions |
-| BEAF.resolve(row) | Numeric reduction when available, otherwise row |
-| BEAF.compare(a,b) | Partial mathematical comparison; nil and reason when unresolved |
+| B.parse(text) | Read an immutable symbolic row with Length and Runs. Invalid input returns nil. |
+| B.term(row, i) | Read the stored spelling of the term at a logical index. |
+| B.at(row, i) | Read a certified safe positive integer, if available. |
+| B.exactTerm(row, i) | Evaluate a single coordinate within the work budget. |
+| B.evaluateExact(row) | Request decimal digits for the entire integer. An unresolved result carries a reason. |
+| B.evaluate(row) | Request a numerical ApexNum value. Layered or approximate arithmetic can apply. |
+| B.resolve(row) | Return the numerical result if available, otherwise the symbolic row. |
+| B.compare(a,b) | Return −1, 0, 1 or nil plus a reason. Never interpret nil as equality. |
+| A.structuralEq(a,b) | Check representation and spelling independently of mathematical reduction. |
+| B.toString(row) | Serialize the normalized row without evaluating its coordinates. |
+| B.format(row,width) | Request a bounded label. A short B label reports logical length. |
 
-Structural equality compares stored fields and spellings. Never interpret an unresolved comparison as equality. Symbolic results do not guarantee downstream arithmetic.
+## Grammar and limits
 
-Default logical length is 1,024. A.setCoordLimbLimit(nil) removes the policy cap globally; restore it after testing. Hard limits: 3 quadrillion logical entries, 65,536 outer runs, 1 MiB input, 8,192 simultaneously open rows, 262,144 extended-parser atoms, 10,000 digits per integer. Exact powers and products are work-bounded. Wire decoders enforce physical limits independently of live row policy.
+A row is a nonempty comma-separated list of positive integers, nested rows or powers. Parentheses group one expression. The caret associates to the right. A trailing *count repeats the whole term. Whitespace between tokens is optional. Whitespace inside a numeral, zero, negative signs, decimals, empty fields and leading zeroes are rejected. The existing special form {a,b [2] 2} for b at least 3 reduces to b copies of a. This is a limited linear Bowers implementation with ApexNum extensions. General multidimensional arrays are outside its scope.
 
-See [AL5 leaderboard protocol](AL5.md) and [verification](../benchmarks/results/v5.3.0-rc.1-summary.md).
+The identity {a}=a and the rule {a,b}=a^b determine the small cases. In {a,b,r}, r counts up-arrows. A leading 1 reduces to 1. A second coordinate of 1 returns the base. Terminal ones beyond the second position are neutral. A row that starts with 2,2 reduces to 4. The numerical evaluator applies a bounded linear recurrence for longer rows. Nested group parsing uses an explicit stack. The evaluator can decline work even for finite expressions.
+
+| Boundary | Value |
+|---|---:|
+| Default logical entries per row or coordinate | 1,024 |
+| Hard logical limit for compressed runs | 3,000,000,000,000,000 |
+| Distinct outer runs | 65,536 |
+| Simultaneously open frames including grouped powers | 8,192 |
+| Extended parser atom budget | 262,144 |
+| Digits in one literal or certified result | 10,000 |
+| Input bytes or total AL5 packet bytes | 1,048,576 each |
+| Longer linear numerical reduction | 64 fields and 64 steps |
+
+A.setCoordLimbLimit(nil) removes the configurable limit. Hard limits remain. Only compressed logical depth was tested at three quadrillion. The parser and AL5 have separate byte budgets, so a maximally sized expression may lack room for the AL5 header. Preserve symbolic data with B.parse before evaluating it. Ordinary fromString can reduce the expression irreversibly.
+
+## Formatting
+
+A.format(text,3,"beaf",80) keeps caret and parenthesis spelling. Pass a Row directly to keep its structure across display styles. Raw and exact return complete structural text and may exceed the display budget. Standard display can reduce brace strings. For example, {1,2,3,4,5,6,7,8,9,10} evaluates to 1. Use A.formatBEAF(row) for the full row and B.format(row,width) for a width-limited label.
+
+An explicit positive precision requests significant digits for the modern suffix and HUD styles. A missing precision keeps their previous default of up to two decimal places. Explicit zero keeps whole-coefficient rounding. Exact decimal rounding options are implemented by Scientific.format and the standard/scientific formatWith path. For 1.234567e1000 with precision 3 and width 80, standard and metric give 1.23e1000, extended gives 12.3TTrTg and comma gives 1.23e1,000. A narrow budget can force a shorter fallback. Use listFormats() for the 20 style names.
+
+## How AL5 ordering works
+
+Exact positive integers use the existing numerical projection. Some distinct integers share a score. The secondary comparison checks decimal digits. Larger supported base-ten expressions use a bounded rank and height key. At rank r, write H_r(h) for 10 with r up-arrows followed by h. H_r(2) reduces to H_(r−1)(10) for r above 1. At r at least 2 the maximum admitted height is 10↑↑3. It is below H_r(10), so H_r(height) is below H_(r+1)(3). This separates the admitted rank intervals. Positive decimal powers up to 10^(10^10) use the same boundary. Oversized key coordinates saturate at the safe integer limit in the score and retain their certified digits or exponent for comparison.
+
+For base 10 with prime at least 3, four or more active fields and all coordinates certified in the safe range, the projection uses one upper interval. Under the linear recurrence, with prime 2 the last higher pilot reduces to at least H_10(10). With prime at least 3, the final reduction of a higher pilot places a copilot of at least that size in the rank position. This exceeds the admitted three-field rank range. The separate small case {10,2,1,2} reduces to {10,10,10}.
+
+The upper interval has score 9007199254740990. Check A.lbinfo(row).Saturated. This interval supplies no relative ordering within it. Different upper rows can return nil and indeterminate from B.compare. Other unresolved rows can still return nil and unranked from lbencode. Never substitute zero, expression length or a textual sort. No complete comparison theorem for arbitrary BEAF expressions is claimed.
+
+The linear notation reference is [Jonathan Bowers, Array Notation](https://polytope.net/hedrondude/array.htm). The grouped grammar, work limits and score projections are specific to ApexNum.
+
+See [AL5 protocol](AL5.md), [limb limits](Limits.md), and [recorded verification](../benchmarks/results/v5.3.0-rc.2-summary.md).

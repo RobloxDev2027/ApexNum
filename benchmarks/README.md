@@ -92,3 +92,6 @@ v2.8.2 extends the bounded approximate remainder path for logarithmic operands, 
 
 The CSV is extracted from the user-supplied Roblox Studio Output, with incidental leading spaces removed. The run was reported by the maintainer; it was not independently rerun during publication.
 
+## v5.3.0-rc.2
+
+[Recorded verification](results/v5.3.0-rc.2-summary.md) · [Median table](results/v5.3.0-rc.2-bench.tsv) · [Raw timings](results/v5.3.0-rc.2-bench-raw.tsv) · [Studio benchmark](ApexNum-v5.3.0-rc.2-Benchmark.server.luau). CLI results are not live Studio measurements. Extract the [QA archive](../qa/ApexNum-v5.3.0-rc.2-QA.zip) for the harness, fixtures and logs.

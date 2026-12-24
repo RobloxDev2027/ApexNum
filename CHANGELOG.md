@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.3.0-rc.2 · 24 December 2026
+
+- Added grouped positive-integer powers to the stack parser. Extended bounded decimal reduction to nested powers, nested coordinates and large integer bases. Kept one-based exactTerm and whole-row evaluateExact distinct.
+- Added numerical coordinate equivalence across runs and trailing ones. Extended partial comparisons to certified base-ten towers and Adaptive row graphs. Indeterminate comparisons remain explicit.
+- Expanded AL5 ranking, separated the upper interval from equal-value decisions and preserved reads of previous unranked packets. Added the Saturated field to lbinfo. Score-only recovery remains lossy.
+- Added adaptive run encoding for eligible dense AL4 inputs. Short runs now decode to canonical coordinates. Preserved the existing binary tags and old reader fixtures.
+- Added direct small-integer AL4 writes, small-row numerical projection, bounded compact-row caching and repeated-coordinate fast paths. Shared frequently used built-ins across the standalone module.
+- Unified explicit positive precision for modern display styles. Added grouped exponents to comma display, retained symbolic input in BEAF, raw and exact display paths and removed the redundant legacy standard renderer.
+- Added Version alongside VERSION and corrected the stale release ID. Kept candidate status. Added regression, reference, migration, adversarial, memory and timing scripts.
+
+### Verification and compatibility
+
+- 10.3 million recorded assertions passed; 86 CLI test groups passed; see the [rc.2 QA report](benchmarks/results/v5.3.0-rc.2-summary.md).
+- Roll out rc.2 readers before writers. Existing AL2/AL3/AL4 and old AL5 U packets remain readable; older readers may reject new runs, syntax or projections.
+- Still a release candidate: actual Studio/live DataStore checks and whole-file default type analysis remain outstanding.
+
 ## 5.3.0-rc.1
 
 Release candidate for testing.

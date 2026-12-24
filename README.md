@@ -2,415 +2,173 @@
 
 **Extended-range mathematics for Roblox and Luau.**
 
-![Version](https://img.shields.io/badge/version-5.3.0--rc.1-blue)
+![Version](https://img.shields.io/badge/version-5.3.0--rc.2-blue)
 ![Status](https://img.shields.io/badge/status-release%20candidate-orange)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
-![QA](https://img.shields.io/badge/recorded_assertions-61.1M-blue)
+![QA](https://img.shields.io/badge/recorded_assertions-10.3M-blue)
 
-ApexNum is a numerical engine for incremental games, simulators, progression systems and economies that exceed native floating-point range. It combines layered and recursive number representations, hyperoperations, Bowers exploding arrays, exact decimal and rational arithmetic, configurable formatting and versioned serialization.
+ApexNum combines layered and recursive binary64 numbers, hyperoperations, symbolic Bowers exploding arrays (BEAF), bounded exact decimals and rationals, configurable formatting, and versioned serialization for large-number games and progression systems.
 
-[Standalone module](ApexNum.luau) · [Latest QA benchmarks](benchmarks/results/v5.3.0-rc.1-summary.md) · [Changelog](CHANGELOG.md)
+**v5.3.0-rc.2 is a release candidate**, not a stable release. The saved QA suite records 10.3 million assertions with zero failures in four main campaigns. Real Roblox Studio and live DataStore validation remain pending.
 
-**Release status:** v5.3.0-rc.1 is a release candidate. Recorded CLI QA is available; actual Studio and live DataStore validation remain pending.
-
-[Historical v4.8.0 benchmark report](benchmarks/results/v4.8.0-summary.md)
-
-## Contents
-
-- [Installation](#installation)
-- [Creating numbers](#creating-numbers)
-- [Arithmetic and comparisons](#arithmetic-and-comparisons)
-- [Formatting](#formatting)
-- [Hyperoperations and BEAF](#hyperoperations-and-beaf)
-- [Exact and rational arithmetic](#exact-and-rational-arithmetic)
-- [Performance-oriented APIs](#performance-oriented-apis)
-- [Persistence and binary storage](#persistence-and-binary-storage)
-- [Roblox integration](#roblox-integration)
-- [Performance verification](#v460-performance-verification)
-- [v4.8.0 performance and memory](#v480-performance-and-memory)
-- [Precision and limitations](#precision-and-limitations)
+[Module](ApexNum.luau) · [Roblox model](ApexNum-v5.3.0-rc.2.rbxmx) · [API](docs/API.md) · [BEAF](docs/BEAF.md) · [Serialization](docs/Serialization.md) · [Limb limits](docs/Limits.md) · [QA report](benchmarks/results/v5.3.0-rc.2-summary.md) · [Changelog](CHANGELOG.md)
 
 ## Installation
 
-1. Copy the standalone [ApexNum.luau](ApexNum.luau) into a ModuleScript named ApexNum.
-2. Place it in ReplicatedStorage.
-3. Require the module from a Script or LocalScript.
+Insert the [Roblox model](ApexNum-v5.3.0-rc.2.rbxmx) into ReplicatedStorage, or copy [ApexNum.luau](ApexNum.luau) into a ModuleScript named `ApexNum`. No runtime dependencies are required.
 
 ```luau
 --!strict
---!native
---!optimize 2
-
-local Storage = game:GetService("ReplicatedStorage")
-local Apex = require(Storage.ApexNum)
-
-print(Apex.VERSION)
+local A = require(game.ReplicatedStorage.ApexNum)
+print(A.VERSION) -- 5.3.0-rc.2
 ```
 
-All examples below assume Apex has been required as shown above.
+## Numbers and arithmetic
 
-## Creating numbers
-
-| Input | Example | Result type |
-| --- | --- | --- |
-| Native number | `Apex.fromNumber(1500)` | Value |
-| Decimal string | `Apex.new("1500.25")` | Value |
-| Scientific string | `Apex.new("1.4988e2999")` | Value |
-| Mantissa and exponent | `Apex.fromScientific(1.4988, 2999)` | Value |
-| Existing ApexNum | `Apex.clone(Value)` | Value |
-| BEAF expression | `Apex.fromString("{10,100,2}")` | Value, Row or NestedHyper |
-| Exact decimal | `Apex.Exact.new("0.1234567890123456789")` | string |
-
-### Native numbers and scientific notation
+Use decimal strings or a mantissa/exponent pair for values outside native number range. Do not pass a native literal such as `1e1000` (it is already infinity).
 
 ```luau
-local A = Apex.fromNumber(1500)
-local B = Apex.new("1e1000")
-local C = Apex.fromScientific(1.4988, 2999)
-local D = Apex.new(1.4988, 2999)
-local E = Apex.clone(C)
-
-print(Apex.eq(C, D))
-print(Apex.toString(E))
+local coins = A.new("1e1000")
+local reward = A.fromScientific(2, 1000)
+local total = A.add(coins, reward)
+print(A.format(total, 3, "scientific")) -- 3e1000
+print(A.toNumber(A.div(total, coins))) -- approximately 3
+print(A.cmp(coins, total)) -- -1
 ```
 
-Use strings or separate mantissa/exponent arguments for values beyond native range. Writing a native literal such as `1e1000` loses the intended finite value before ApexNum receives it.
-
-### Parsing and inspecting values
-
 ```luau
-local Parsed = Apex.fromString("1.25e5000")
-
-if Apex.isApexNum(Parsed) then
-    print(Apex.toString(Parsed))
-    print(Apex.isApproximate(Parsed))
-    print(Apex.inspect(Parsed))
+local balance = A.new("1e1000")
+local cost = A.new("5e999")
+if A.gte(balance, cost) then
+    balance = A.sub(balance, cost)
 end
+print(A.formatHUD(balance, 3, 16))
 ```
 
-The general parser can also return a symbolic BEAF row or nested hyperoperation. Do not assume every parsed expression is an ordinary Value.
-
-## Arithmetic and comparisons
-
-Standard arithmetic accepts native numbers, ordinary numeric strings and ApexNum values. Results are ApexNum values.
-
-```luau
-local A = Apex.new("1e1000")
-local B = Apex.new("2e1000")
-
-local Sum = Apex.add(A, B)
-local Difference = Apex.sub(B, A)
-local Product = Apex.mul(A, B)
-local Quotient = Apex.div(B, A)
-local Power = Apex.pow(A, 2)
-local Root = Apex.sqrt(Power)
-
-print(Apex.format(Sum))
-print(Apex.toNumber(Quotient))
-print(Apex.gt(B, A))
-print(Apex.cmp(A, B)) -- -1
-```
-
-Use `eq`, `lt`, `lte`, `gt`, `gte` and `cmp` instead of comparing the underlying tables. Convert with `toNumber` only when the result fits native range.
+Keep server-side balances authoritative; use display strings only for the UI.
 
 ## Formatting
 
-Display formatting is separate from arithmetic and serialization. Formatting may round or abbreviate a value without changing its stored representation.
-
-### v4.8.0 format hotfix
-
-The hotfix targets compact display formatting, including fractional abbreviated exponents and mantissa preservation for large scientific values. For example, a compact exponent can be displayed as `1.34E8.76B` rather than dropping its fractional digits. The display notation is intentionally lossy; use `toString` for structural output and persistence. The patch does not introduce a new serialization format.
-
 ```luau
-local Huge = Apex.new("1.34e8760000000")
-print(Apex.format(Huge, 2, "standard"))
-print(Apex.toString(Huge))
+local value = A.fromString("1.234567e1000")
+print(A.format(value, 3, "standard", 80)) -- 1.23e1000
+print(A.format(value, 3, "comma", 80)) -- 1.23e1,000
+print(A.format(value, 3, "metric", 80)) -- 1.23e1000
+print(A.format(value, 3, "extended", 80)) -- 12.3TTrTg
+print(A.format("{10,10^10,3}", 3, "beaf", 80)) -- {10,10^10,3}
+print(table.concat(A.listFormats(), ", "))
 ```
 
-Exact display output depends on the selected style and precision. Historical benchmarks below are not fresh hotfix measurements.
-
-```luau
-local Value = Apex.new("1.4988e2999")
-
-print(Apex.format(Value, 1, "scientific"))
-print(Apex.format(Value, 2, "engineering"))
-print(Apex.format(Value, 2, "suffix"))
-print(Apex.format(Value, 2, "standard"))
-print(Apex.formatHUD(Value, 2, 12))
-print(Apex.toString(Value))
-```
-
-| Style | Intended use |
-| --- | --- |
-| standard, suffix, compact | Currency and progression displays |
-| scientific, engineering, exponent | Large numerical magnitudes |
-| alphabetic, metric, extended, hybrid, words | Alternative display conventions |
-| hud | Space-constrained interfaces |
-| beaf, depth, layer, hyper, limb | Advanced hierarchy representations |
-| comma | Grouped decimal display |
-| raw, exact | Structural string output; not a conversion to the Exact engine |
-
-```luau
-local FormatCoins = Apex.compileFormatter({
-    Style = "scientific",
-    Places = 2,
-    MaxChars = 16,
-})
-
-print(FormatCoins(Apex.new("1e5000")))
-print(Apex.formatWith(1500000, {Style = "suffix", Places = 2}))
-```
+Positive explicit precision requests significant digits in modern display styles. Width can shorten a label. `raw` and `exact` preserve structural output and may exceed width. Never use display formatting as a save codec.
 
 ## Hyperoperations and BEAF
 
-### Hyperoperations
-
 ```luau
-local Tower = Apex.tetr(10, 5)
-local Pentation = Apex.pent(10, 3)
-local Hexation = Apex.hex(10, 3)
-local Arrows = Apex.arrow(10, 4, 3)
+local tower = A.tetr(10, 5)
+local pentation = A.arrow(10, 3, 3) -- base, up-arrow rank, height
+print(A.format(tower))
+print(A.formatBEAF(pentation))
 
-print(Apex.format(Tower))
-print(Apex.format(Pentation, 2, "hyper"))
-print(Apex.toString(Hexation))
-print(Apex.formatBEAF(Arrows))
+local B = A.BEAF
+local row = assert(B.parse("{3,{2,3}}"))
+print((B.exactTerm(row, 1))) -- 3
+print((B.exactTerm(row, 2))) -- 8
+print((B.evaluateExact(row))) -- 6561
+
+local power = assert(B.parse("{{2,3}^2^2}"))
+print((B.exactTerm(power, 1))) -- 4096
+print((B.evaluateExact(assert(B.parse("{(2^3)^2}"))))) -- 64
+print((B.evaluateExact(assert(B.parse("{2^(3^2)}"))))) -- 512
 ```
 
-The arrow argument order is base, rank, height. Rank 1 denotes exponentiation, rank 2 tetration, rank 3 pentation and rank 4 hexation.
+`exactTerm` addresses a one-based coordinate; `evaluateExact` evaluates the complete row. These APIs return decimal strings plus an optional reason. Parentheses around the call select only its first return value. `BEAF.parse` preserves symbolic structure; `fromString` can reduce it. BEAF comparison is partial: nil with a reason is not equality. See the [grammar, examples and bounds](docs/BEAF.md).
 
-### Bowers exploding arrays
-
-See the [v5.3 BEAF syntax and limits](docs/BEAF.md) for nested rows, powers and compressed repetitions.
-
-The BEAF namespace provides explicit parsing, evaluation and symbolic representation. A row such as `{2,3,2}` represents a base-two tower of height three.
+## Exact decimal and rational arithmetic
 
 ```luau
-local BEAF = Apex.BEAF
-local Row = assert(BEAF.parse("{2,3,2}"))
+local E = A.Exact
+print(E.add("0.1", "0.2")) -- 0.3
+print(E.mul("12345678901234567890", "2")) -- 24691357802469135780
 
-print(BEAF.toString(Row))
-print(BEAF.at(Row, 1)) -- 2
-
-local ExactResult, ExactReason = BEAF.evaluateExact(Row)
-if ExactResult then
-    print(ExactResult) -- 16
-else
-    warn(ExactReason)
-end
-
-local Value, Reason = BEAF.evaluate(Row)
-if Value then
-    print(Apex.format(Value))
-else
-    warn(Reason)
-end
+local R = A.Rational
+local sum = R.add(R.new("1/3"), R.new("1/6"))
+print(R.toString(sum)) -- 1/2
 ```
 
-### Extremely large or symbolic expressions
+Exact and Rational are separate bounded engines. Regular ApexNum values may approximate arithmetic.
+
+## Leaderboards and save data
+
+| Codec | Writer | Payload |
+|---|---|---|
+| AL3 | `lbencode(value)` | Ordinary numeric text and checksum |
+| AL4 | `lbencodeCompact(value)` | Printable binary with checksum |
+| AL5 | `lbencodeRow(row, revision)` | Canonical BEAF row, revision, score or U, checksum |
 
 ```luau
-local BEAF = Apex.BEAF
-local Row = assert(BEAF.parse("{10,100,2}"))
-local Resolved = BEAF.resolve(Row)
+local value = A.new("1.5e8194723663")
+local score3, payload3 = A.lbencode(value)
+local score4, payload4 = A.lbencodeCompact(value)
+assert(A.structuralEq(value, assert(A.lbtrydecode(score3, payload3))))
+assert(A.structuralEq(value, assert(A.lbtrydecode(score4, payload4))))
+print(#payload3, #payload4)
 
-print(Apex.toString(Resolved))
-print(Apex.formatBEAF(Resolved))
-
-local Tower = Apex.tetr(10, 100)
-local Converted = BEAF.fromValue(Tower)
-if Converted then
-    print(BEAF.toString(Converted))
-end
-
-print(Apex.getBEAFThreshold())
+local row = assert(A.BEAF.parse("{10,10^(10^10),3}"))
+local score, payload, status = A.lbencodeRow(row, 7)
+local restored, reason, revision = A.lbdecodeRow(score, payload, 7)
+assert(restored, reason)
+assert(revision == 7 and A.structuralEq(row, restored))
+print(score or status, A.formatBEAF(restored))
 ```
 
-BEAF evaluation is resource-bounded. Unsupported or unresolved expressions may remain symbolic or return nil with a reason. The BEAF threshold controls eligible notation promotion, not a universal conversion of all arithmetic into exact BEAF evaluation.
+The score is an ordering projection, not lossless storage. Always save the complete payload with it; valid unranked rows have nil scores. Keep numeric and row leaderboards separate. Three of the 15 QA rows share the upper-interval score `9007199254740990`; their exact relative order may be indeterminate. **Deploy rc.2 readers before writers** because rc.2 can write short AL4 runs, new grouped AL5 syntax and new projections. See [AL3/AL4/AL5 and migration](docs/Serialization.md) and [AL5 ordering](docs/AL5.md).
 
-## Exact and rational arithmetic
+## Limb limits and uncapped coordinates
 
-Use the separate Exact engine when decimal digits must be preserved.
+Default policy: 1,024 logical entries. `setCoordLimbLimit(nil)` removes the configurable policy, not the hard compressed limit of 3,000,000,000,000,000 logical entries.
 
 ```luau
-local Exact = Apex.Exact
-
-print(Exact.add("0.1", "0.2")) -- 0.3
-print(Exact.sub(Exact.add("1e1000", 1), "1e1000")) -- 1
-print(Exact.mul("12345678901234567890", "2"))
-print(Exact.factorial(20))
-print(Exact.gcd("120", "84")) -- 12
-
-local Rounded, IsExact = Exact.divRounded("1", "3", 30, "halfEven")
-print(Rounded, IsExact)
+local previous = A.getCoordLimbLimit()
+local ok, reason = pcall(function()
+    assert(A.setCoordLimbLimit(nil))
+    local depth = A.MAX_COMPRESSED_LIMBS
+    local coord = assert(A.repeatedCoord(100, depth))
+    local value = A.fromRecursiveLayer(coord, 100)
+    local score, payload = A.lbencodeCompact(value)
+    assert(A.structuralEq(value, assert(A.lbtrydecode(score, payload))))
+    print(#coord, #payload) -- 3000000000000000, 30
+    assert(A.repeatedCoord(100, depth + 1) == nil)
+end)
+assert(A.setCoordLimbLimit(previous))
+assert(ok, tostring(reason))
 ```
 
-Exact results are strings, not layered ApexNum values. Use decimal strings rather than already-rounded native floats. Nonterminating divisions require a rounding policy.
+Use compressed runs rather than allocating dense tables; never expand a huge logical coordinate. The maximum repeated fixture used 59 AL3 bytes and 30 AL4 bytes. The 16-limb AL4 fixture fell from 40 bytes in rc.1 to 21 bytes in rc.2. [All limits and measured sizes](docs/Limits.md).
 
-```luau
-local Rational = Apex.Rational
-local A = Rational.new("1/3")
-local B = Rational.new("1/6")
-local Result = Rational.add(A, B)
+## Recorded performance and QA
 
-print(Rational.toString(Result)) -- 1/2
-print(Rational.toDecimal(Result, 20))
-```
+Linux x86-64 Luau CLI, -O2 and native code generation; eight fresh processes per version, 31 measured batches of 1,024 calls per process. Median ns/op for the tested workloads:
 
-## Performance-oriented APIs
+| Workload | rc.1 | rc.2 | Time change |
+|---|---:|---:|---:|
+| BEAF.toString | 451.0 | 71.0 | -84.3% |
+| BEAF exact evaluation | 643.5 | 183.5 | -71.5% |
+| BEAF.compare | 1797.5 | 507.5 | -71.8% |
+| AL5 write | 2801.5 | 1270.0 | -54.7% |
+| AL5 read | 6414.0 | 4984.0 | -22.3% |
+| AL5 repeat (cached) | 2459.0 | 139.5 | -94.3% |
+| AL4 write | 1473.0 | 1010.5 | -31.4% |
+| AL4 depth 16 | 7418.0 | 5122.0 | -31.0% |
+| fromNumber | 76.0 | 89.0 | +17.1% |
+| mul | 97.0 | 108.0 | +11.3% |
+| BEAF.parse | 2643.5 | 2706.5 | +2.4% |
 
-Fast operations accept trusted ApexNum values. Mutable operations modify their target; never mutate shared constants or frozen values.
+- 10,300,000 assertions; zero failures across four main campaigns.
+- 86/86 reconstructed Studio test groups passed in CLI; 2,828 bounded expressions checked against a Python integer oracle.
+- 15/15 sampled AL5 rows ranked (three saturated); 362 strict increases, 270 score ties and no inversions in the ordering sweep.
+- Whole-module old solver passes; the default solver exceeds its whole-file analysis budget.
+- Real Studio, live DataStores, general multidimensional BEAF, universal exact evaluation and total symbolic ordering are not verified.
 
-```luau
-local Fast = Apex.Fast
-local Coins = Apex.new(1000)
-local Reward = Apex.new(25)
+[Complete QA report](benchmarks/results/v5.3.0-rc.2-summary.md) · [Benchmark TSV](benchmarks/results/v5.3.0-rc.2-bench.tsv) · [Raw timings](benchmarks/results/v5.3.0-rc.2-bench-raw.tsv) · [Reproducible QA archive](qa/ApexNum-v5.3.0-rc.2-QA.zip)
 
-Coins = Fast.add(Coins, Reward)
-Fast.addNumberEq(Coins, 50)
-Fast.mulNumberEq(Coins, 2)
-
-print(Fast.format(Coins))
-```
-
-Batch operations apply a common operand to multiple values.
-
-```luau
-local Values = {Apex.new(100), Apex.new(200), Apex.new("1e1000")}
-local Updated = Apex.batchMul(Values, 2)
-
-for _, Value in Updated do
-    print(Apex.format(Value))
-end
-```
-
-## Persistence and binary storage
-
-Use structural serialization rather than abbreviated display strings when saving progress.
-
-```luau
-local Coins = Apex.new("1e5000")
-local Saved = Apex.toString(Coins)
-local Loaded = Apex.fromString(Saved)
-
-if Apex.isApexNum(Loaded) then
-    print(Apex.eq(Coins, Loaded))
-end
-```
-
-### Binary and compact buffers
-
-```luau
-local Value = Apex.new("1e1000")
-local Packed = assert(Apex.Binary.pack(Value))
-local Restored = assert(Apex.Binary.unpack(Packed))
-
-print(buffer.len(Packed))
-print(Apex.eq(Value, Restored))
-
-local Compact = Apex.Compact
-local A = assert(Compact.new(1000))
-local B = assert(Compact.new(25))
-local C = assert(Compact.add(A, B))
-
-print(Apex.format(assert(Compact.unpack(C))))
-```
-
-Compact storage supports only compatible representations. Binary packing can also reject unsupported inputs. Validate data before use.
-
-### Leaderboards
-
-See the [AL5 protocol and migration guide](docs/AL5.md). Raw rows now use AL5; unranked rows have nil scores and must not be written to an OrderedDataStore.
-
-```luau
-local Coins = Apex.new("1e5000")
-local Score, Payload = Apex.lbencode(Coins)
-local Restored = Apex.lbdecode(Score, Payload)
-
-print(Apex.format(Restored))
-```
-
-The numeric score is a lossy ordering aid. Preserve the payload alongside it; do not treat the score alone as the original value.
-
-## Roblox integration
-
-Keep authoritative balances on the server. Format values for the UI separately.
-
-```luau
-local Coins = Apex.new("1e1000")
-local Cost = Apex.new("5e999")
-local Reward = Apex.new("2e1000")
-
-if Apex.gte(Coins, Cost) then
-    Coins = Apex.sub(Coins, Cost)
-    Coins = Apex.add(Coins, Reward)
-end
-
-local Display = Apex.formatHUD(Coins, 2, 12)
-print(Display)
-```
-
-For diagnostics, use `validate`, `isNaN`, `isInfinity`, `isApproximate`, `rangeInfo`, `getCacheStats` and `selfCheck`. Do not run expensive diagnostic suites in a per-frame loop.
-
-## v5.3.0-rc.1 performance verification
-
-The [latest recorded QA report](benchmarks/results/v5.3.0-rc.1-summary.md) includes 61.1 million successful assertions, AL3 encode/decode time reductions of 45.2%/47.95% against v5.2, and an 8.05% flat-row parsing regression. CLI results are not live Roblox measurements.
-
-## v4.6.0 performance verification
-
-The [recorded benchmark CSV](benchmarks/results/v4.6.0-million.csv) contains 289 workloads with one million recorded stress calls each. Paired timings compare v4.5.0 and v4.6.0 separately from the stress-call counts.
-
-| Operation | v4.5.0 (ns) | v4.6.0 (ns) | Speedup |
-| --- | ---: | ---: | ---: |
-| BEAF.evaluateExact | 10367.45 | 109.29 | 94.86x |
-| BEAF.fromValue | 2250.74 | 99.16 | 22.70x |
-| BEAF.evaluate | 4355.83 | 340.53 | 12.79x |
-| BEAF.resolve | 4149.23 | 359.75 | 11.53x |
-| Rational.add | 8221.47 | 1037.60 | 7.92x |
-| Exact.gcd | 3069.73 | 469.74 | 6.54x |
-| Fast.format | 587.46 | 99.29 | 5.92x |
-| format | 604.87 | 106.38 | 5.69x |
-| Exact.mul | 1013.42 | 439.19 | 2.31x |
-| mul | 408.51 | 296.04 | 1.38x |
-
-Initial paired classifications: 113 faster, 142 within 10%, and 34 slower. Retests are included in the CSV; promoteMany remained approximately 6.9% slower in its long retest. These are workload-specific recorded measurements, not independent certification, exhaustive correctness tests, or matched competitor benchmarks. Cache state, input size and runtime can affect results.
-
-
-## v4.8.0 performance and memory
-
-The [full benchmark summary](benchmarks/results/v4.8.0-summary.md) documents the pre-hotfix v4.8.0 source archive. Measurements are historical and have not been rerun against the formatter hotfix or in Roblox Studio.
-
-311 callable names and 10 additional workloads were covered. Normal workloads used 20 batches of 50,000 calls per available version; benchmark/selfCheck used 2,000 calls and benchmarkDetailed used 20. P95 is across batch averages, not individual calls. Debian 13 x86-64, virtual Xeon Platinum 8573C, Luau CLI --codegen. Concurrent screening followed by sequential retests.
-
-| Workload | 4.7.1 median ns | 4.8.0 median ns |
-|---|---:|---:|
-| fromNumber | 173.24 | 139.05 |
-| toNumber | 69.71 | 71.32 |
-| Fast.add | 263.27 | 202.41 |
-| Fast.sub | 282.24 | 211.62 |
-| Fast.mul | 251.02 | 194.38 |
-| Fast.div | 254.77 | 199.85 |
-| BEAF.evaluate | 291.95 | 225.62 |
-| format | 113.58 | 112.32 |
-| isApexNum | 30.72 | 40.34 |
-
-Retained heap for one million independent boxes, including holding array: 562499 KiB to 312499 KiB (44.4% reduction). One million distinct symbolic joins: 674911 KiB in both versions. These are CLI heap measurements, not Roblox process memory.
-
-Archived QA reports passing local save sequence, metadata and self-checks, 305 compatibility APIs, AX2 arithmetic, 10,000 stale revisions, 2,000 slice ranges, 80 shared joins, and final 311 calls. Live Studio, DataStore durability, private save migration and fresh performance verification remain pending. Do not treat this report as a release or a guarantee of mathematical correctness.
-
-### Reproducing benchmarks in Studio
-
-Use an isolated test place, require the exact version under test, warm up each workload, and time batches using `os.clock()`. Record the runtime version, hardware, input representation, iteration count, median and tail batch latency. Sample `gcinfo()` outside timed batches and report heap deltas separately from serialized byte counts. Validate outputs independently of timing. Never run million-call benchmarks in a production server.
-
-## Precision and limitations
-
-- The standard engine uses layered binary64 magnitudes and may approximate arithmetic.
-- Exact and Rational are separate, resource-bounded engines; they do not make arbitrary hyperoperations digit-exact.
-- Fractional hyperoperations follow the implementation's continuous extension.
-- Symbolic BEAF expressions are not guaranteed to resolve into ordinary arithmetic values.
-- Test serialization migrations, resource limits and production workloads before deployment.
-- Benchmark results do not establish superiority over other libraries.
-
-## Distribution and history
-
-The versioned Roblox model linked above is the current v4.8.0 format-hotfix distribution. The standalone [ApexNum.luau](ApexNum.luau) is also available. Older standalone source files and CI scripts may target earlier releases. See the repository commit history for historical documentation and benchmark methodology.
+Extract the QA archive and follow its README to rerun on matching Luau CLI executables. Its Studio scripts are intended for isolated test places. Historical reports: [v5.3.0-rc.1](benchmarks/results/v5.3.0-rc.1-summary.md), [v4.8.0](benchmarks/results/v4.8.0-summary.md), [v4.6.0](benchmarks/results/v4.6.0-million.csv). These results describe recorded workloads, not guaranteed production performance or comparisons with other libraries.
