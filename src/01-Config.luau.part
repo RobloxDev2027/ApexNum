@@ -1,0 +1,128 @@
+-- Internal module: Config
+local export_CONTINUOUS_EPSILON: number
+local export_EXP_LIMIT: number
+local export_FLAG_APPROXIMATE: number
+local export_FLAG_RECIPROCAL: number
+local export_FLOAT_EPSILON: number
+local export_INV_LN10: number
+local export_LN10: number
+local export_LOG10_EXP_LIMIT: number
+local export_MAX_NATIVE_EXP: number
+local export_MAX_PARSE_COORD_LIMBS: number
+local export_MAX_SAFE_INTEGER: number
+local export_MIN_NORMAL: number
+local export_NESTED_HYPER_TOKEN: {}
+local export_VALID_FLAG_MASK: number
+local export_VALUE_MT: any
+local export_VALUE_TOKEN: {}
+local export_policy: {limit:number?}
+do
+	ApexNum.DEFAULT_MAX_FORMAT_CHARS = 9
+	ApexNum.format = nil :: any
+
+	ApexNum.VERSION = "5.3.0-rc.4"
+	ApexNum.Version = ApexNum.VERSION
+	ApexNum.API_VERSION = 15
+	ApexNum.STORAGE_VERSION = 3
+	ApexNum.MATH_VERSION = 9
+	ApexNum.HIERARCHY_VERSION = 2
+	ApexNum.STRING_VERSION = 5
+	ApexNum.FORMAT_VERSION = 14
+	ApexNum.LB_VERSION = 3
+	ApexNum.REPRESENTATION = "layered-f64"
+	ApexNum.RELEASE_ID = "20261225-530rc4"
+	ApexNum.USES_TABLE_VALUES = true
+	ApexNum.USES_METATABLES = true -- frozen coordinate and value metatables
+	ApexNum.USES_BUFFERS = false -- standard AP3 values remain buffer-free
+	ApexNum.HAS_COMPACT_BUFFERS = true
+	ApexNum.COORDINATES_COPY_ON_WRITE = true
+	ApexNum.COORDINATES_FROZEN = true
+	ApexNum.PERFORMANCE_VERSION = 36
+	ApexNum.MATH_CORRECTNESS_VERSION = 24
+	ApexNum.VALIDATION_VERSION = 12
+
+	local MIN_NORMAL = 2.2250738585072014e-308
+	local MAX_SAFE_INTEGER = 9007199254740991
+	local DEFAULT_COORD_LIMB_LIMIT = 1024
+	local policy = {limit = DEFAULT_COORD_LIMB_LIMIT :: number?}
+	local MAX_NATIVE_EXP = 308.25471555991675
+	local EXP_LIMIT = 9e15
+	local LOG10_EXP_LIMIT = math.log10(EXP_LIMIT)
+	local ADDITION_CUTOFF = 16
+	local FLOAT_EPSILON = 2.220446049250313e-16
+	local MAX_PARSE_COORD_LIMBS = 1000000
+	local MAX_EXPLICIT_ITERATIONS = 10000
+	local MAX_CONTINUOUS_EXPLICIT_STEPS = 64
+	local MAX_CONTINUOUS_RANK = 64
+	local CONTINUOUS_EPSILON = 1e-12
+	local LN10 = math.log(10)
+	local INV_LN10 = 1 / LN10
+	local LOG10_2 = math.log10(2)
+	local LOG10_MAX_SAFE_INTEGER = math.log10(MAX_SAFE_INTEGER)
+
+	ApexNum.MAX_SAFE_INTEGER = MAX_SAFE_INTEGER
+	ApexNum.DEFAULT_COORD_LIMB_LIMIT = DEFAULT_COORD_LIMB_LIMIT
+	ApexNum.EXP_LIMIT = EXP_LIMIT
+	ApexNum.MAX_PARSE_COORD_LIMBS = MAX_PARSE_COORD_LIMBS
+	ApexNum.MAX_EXPLICIT_ITERATIONS = MAX_EXPLICIT_ITERATIONS
+	ApexNum.MAX_CONTINUOUS_EXPLICIT_STEPS = MAX_CONTINUOUS_EXPLICIT_STEPS
+	ApexNum.MAX_CONTINUOUS_RANK = MAX_CONTINUOUS_RANK
+	ApexNum.CONTINUOUS_HYPER_MODE = "recursive-anchor"
+
+	local FLAG_RECIPROCAL = 0x01
+	local FLAG_APPROXIMATE = 0x02
+	local VALID_FLAG_MASK = bit32.bor(FLAG_RECIPROCAL, FLAG_APPROXIMATE)
+
+
+	-- Forward-declared display suffix lookup so the fast human parser can use it.
+	local SUFFIX_TO_GROUP: {[string]: number} = {}
+
+	local VALUE_TOKEN = tfreeze({})
+	local VALUE_MT = table.freeze({__index=table.freeze({__ApexNum=true})})
+
+	local NESTED_HYPER_TOKEN = tfreeze({})
+
+	-- Coordinate arrays are immutable/copy-on-write. Values can share them safely,
+	shared.ADDITION_CUTOFF = ADDITION_CUTOFF
+	export_CONTINUOUS_EPSILON = CONTINUOUS_EPSILON
+	shared.DEFAULT_COORD_LIMB_LIMIT = DEFAULT_COORD_LIMB_LIMIT
+	export_EXP_LIMIT = EXP_LIMIT
+	export_FLAG_APPROXIMATE = FLAG_APPROXIMATE
+	export_FLAG_RECIPROCAL = FLAG_RECIPROCAL
+	export_FLOAT_EPSILON = FLOAT_EPSILON
+	export_INV_LN10 = INV_LN10
+	export_LN10 = LN10
+	shared.LOG10_2 = LOG10_2
+	export_LOG10_EXP_LIMIT = LOG10_EXP_LIMIT
+	shared.LOG10_MAX_SAFE_INTEGER = LOG10_MAX_SAFE_INTEGER
+	shared.MAX_CONTINUOUS_EXPLICIT_STEPS = MAX_CONTINUOUS_EXPLICIT_STEPS
+	shared.MAX_CONTINUOUS_RANK = MAX_CONTINUOUS_RANK
+	shared.MAX_EXPLICIT_ITERATIONS = MAX_EXPLICIT_ITERATIONS
+	export_MAX_NATIVE_EXP = MAX_NATIVE_EXP
+	export_MAX_PARSE_COORD_LIMBS = MAX_PARSE_COORD_LIMBS
+	export_MAX_SAFE_INTEGER = MAX_SAFE_INTEGER
+	export_MIN_NORMAL = MIN_NORMAL
+	export_NESTED_HYPER_TOKEN = NESTED_HYPER_TOKEN
+	shared.SUFFIX_TO_GROUP = SUFFIX_TO_GROUP
+	export_VALID_FLAG_MASK = VALID_FLAG_MASK
+	export_VALUE_MT = VALUE_MT
+	export_VALUE_TOKEN = VALUE_TOKEN
+	export_policy = policy
+end
+local MAX_SAFE_INTEGER: number = export_MAX_SAFE_INTEGER
+local VALUE_TOKEN: {} = export_VALUE_TOKEN
+local EXP_LIMIT: number = export_EXP_LIMIT
+local FLAG_APPROXIMATE: number = export_FLAG_APPROXIMATE
+local policy: {limit:number?} = export_policy
+local FLAG_RECIPROCAL: number = export_FLAG_RECIPROCAL
+local MIN_NORMAL: number = export_MIN_NORMAL
+local LOG10_EXP_LIMIT: number = export_LOG10_EXP_LIMIT
+local LN10: number = export_LN10
+local VALUE_MT: any = export_VALUE_MT
+local MAX_PARSE_COORD_LIMBS: number = export_MAX_PARSE_COORD_LIMBS
+local FLOAT_EPSILON: number = export_FLOAT_EPSILON
+local VALID_FLAG_MASK: number = export_VALID_FLAG_MASK
+local MAX_NATIVE_EXP: number = export_MAX_NATIVE_EXP
+local CONTINUOUS_EPSILON: number = export_CONTINUOUS_EPSILON
+local INV_LN10: number = export_INV_LN10
+local NESTED_HYPER_TOKEN: {} = export_NESTED_HYPER_TOKEN

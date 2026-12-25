@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.3.0-rc.4 · 25 December 2026
+- Fix critical oversized BEAF canonical serialization: preserve compact short runs when expanding them would exceed the parser byte limit. Existing readable canonical payloads retain their bytes.
+- Replace the flat row parser's per-field substring/pattern work with a single numeric scan, preserving the extended stack grammar and resource limits.
+- Prove componentwise Knuth-arrow comparisons, including the base-two height-two plateau and the four-coordinate copilot identity, without making unsupported total-order claims.
+- Bound narrow formatting work and cache two immutable exact/tower results with bounded admission.
+- Preserve approximation metadata in Compact and batch arithmetic; reject unsupported Compact save inputs before accessing fields.
+- Reorganize the standalone into 35 ordered development sections, with deterministic generation and a byte-for-byte synchronization check.
+- Update the historical dense allocation regression to exercise compressed coordinates and the actual hard logical bound.
+- Keep public APIs, storage versions and runtime deployment unchanged. Deploy updated readers before emitting the newly supported large AL5 packets.
+- Stock whole-file new-solver complexity and live Studio/DataStore verification remain release gates.
+
 ## 5.3.0-rc.3 · 25 December 2026
 - Preserve finite product factors across exact promoted reciprocal pairs and use scaled binary accumulation for native temporary overflow/underflow.
 - Reject unsupported binary and leaderboard writer inputs instead of silently persisting NaN; reject hostile record metatables in checked restore and binary paths.

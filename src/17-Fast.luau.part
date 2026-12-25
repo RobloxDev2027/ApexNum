@@ -1,0 +1,106 @@
+-- Internal module: Fast
+do
+	local RANK4_VALUE = shared.RANK4_VALUE
+	local VALUE_LN10 = shared.VALUE_LN10
+	local continuousArrowTrusted = shared.continuousArrowTrusted
+	local divTrusted = shared.divTrusted
+	local integerArrowTrusted = shared.integerArrowTrusted
+	local pow10TrustedValue = shared.pow10TrustedValue
+	local powTrusted = shared.powTrusted
+	local roundedBox = shared.roundedBox
+	local exactProduct = shared.exactProduct
+	-- Trusted zero-dispatch surface for hot loops. These functions intentionally do
+	-- not coerce or validate Value operands. Use the normal API at trust boundaries.
+	ApexNum.Fast = {
+		TRUSTED_VALUES_ONLY = true,
+		add = function(a: Value,b: Value): Value
+			if a.Flags == 0 and b.Flags == 0 and a.Layer == EMPTY_COORD and b.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD and b.Rank == EMPTY_COORD then
+				local z = (a.Mag*a.Sign)+(b.Mag*b.Sign)
+				if abs(z) < HUGE then
+					local x,y = a.Mag*a.Sign,b.Mag*b.Sign
+					local t = z-x
+					if (x-(z-t))+(y-t) ~= 0 then return roundedBox(z) end
+					return boxResult(z)
+				end
+			end
+			return addTrusted(a,b,false)
+		end,
+		sub = function(a: Value,b: Value): Value
+			if a.Flags == 0 and b.Flags == 0 and a.Layer == EMPTY_COORD and b.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD and b.Rank == EMPTY_COORD then
+				local z = (a.Mag*a.Sign)-(b.Mag*b.Sign)
+				if abs(z) < HUGE then
+					local x,y = a.Mag*a.Sign,-b.Mag*b.Sign
+					local t = z-x
+					if (x-(z-t))+(y-t) ~= 0 then return roundedBox(z) end
+					return boxResult(z)
+				end
+			end
+			return addTrusted(a,b,true)
+		end,
+		mul = function(a: Value,b: Value): Value
+			if a.Flags == 0 and b.Flags == 0 and a.Layer == EMPTY_COORD and b.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD and b.Rank == EMPTY_COORD then
+				local z = (a.Mag*a.Sign)*(b.Mag*b.Sign)
+				if abs(z) < HUGE and abs(z) >= MIN_NORMAL then return if exactProduct(a.Mag,b.Mag) then boxResult(z) else roundedBox(z) end
+			end
+			return mulTrusted(a,b)
+		end,
+		div = function(a: Value,b: Value): Value
+			if a.Flags == 0 and b.Flags == 0 and a.Layer == EMPTY_COORD and b.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD and b.Rank == EMPTY_COORD and b.Sign ~= 0 then
+				local z = (a.Mag*a.Sign)/(b.Mag*b.Sign)
+				if abs(z) < HUGE and abs(z) >= MIN_NORMAL then return if abs(z)*b.Mag==a.Mag and exactProduct(z,b.Mag) then boxResult(z) else roundedBox(z) end
+			end
+			return divTrusted(a,b)
+		end,
+		addNumber = ApexNum.add, subNumber = ApexNum.sub, mulNumber = function(a: Value,n: number): Value
+			if a.Flags == 0 and a.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD then
+				local z = a.Sign*a.Mag*n
+				if abs(z) >= MIN_NORMAL and abs(z) < HUGE then return if exactProduct(a.Mag,n) then boxResult(z) else roundedBox(z) end
+			end
+			return ApexNum.mul(a,n)
+		end, divNumber = ApexNum.div,
+
+		pow = function(a: Value, b: Value): Value return powTrusted(a, b) end,
+		powNumber = function(a: Value, exponent: number): Value return powNativeExponentTrusted(a, exponent) end,
+		pow10 = function(a: Value): Value return pow10TrustedValue(a) end,
+		log10 = function(a: Value): Value
+			if a.Sign < 0 or isNan(a.Mag) then return makeNaN() end
+			if a.Sign == 0 then return makeInfinity(-1) end
+			return log10AbsTrusted(a)
+		end,
+		ln = function(a: Value): Value
+			if a.Sign < 0 or isNan(a.Mag) then return makeNaN() end
+			if a.Sign == 0 then return makeInfinity(-1) end
+			if a.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD then
+				local n = math.log(a.Mag)
+				return withApproxFrom1(fromNumber(if isReciprocalTrusted(a) then -n else n),a)
+			end
+			return mulTrusted(log10AbsTrusted(a), VALUE_LN10)
+		end,
+		cmp = cmpTrusted,
+		eq = function(x: Value,y: Value): boolean return cmpTrusted(x,y) == 0 end,
+		lt = function(x: Value,y: Value): boolean return cmpTrusted(x,y) < 0 end,
+		gt = function(x: Value,y: Value): boolean return cmpTrusted(x,y) > 0 end,
+
+		format = function(a: Value, places: number?, maxChars: number?): string return ApexNum.formatStandard(a,places,maxChars) end,
+		formatDefault = function(a: Value): string return ApexNum.formatStandard(a) end,
+		tetr = function(base: Value, height: Value): Value
+			if base.Flags == 0 and height.Flags == 0 and base.Layer == EMPTY_COORD and height.Layer == EMPTY_COORD and base.Rank == EMPTY_COORD and height.Rank == EMPTY_COORD and base.Sign > 0 and height.Sign > 0 and base.Mag > 1 and base.Mag < EXP_LIMIT and height.Mag >= 2 and height.Mag < EXP_LIMIT and height.Mag == floor(height.Mag) then
+				if base.Mag == 10 then return makeRawTrusted(1,0,1e10,coordFromNumber(height.Mag-2)) end
+				return integerArrowTrusted(base,RANK2_VALUE,height)
+			end
+			return continuousArrowTrusted(base, RANK2_VALUE, height, 0)
+		end,
+		pent = function(base: Value, height: Value): Value
+			if base.Flags == 0 and height.Flags == 0 and base.Layer == EMPTY_COORD and height.Layer == EMPTY_COORD and base.Rank == EMPTY_COORD and height.Rank == EMPTY_COORD and base.Sign > 0 and height.Sign > 0 and base.Mag > 1 and base.Mag < EXP_LIMIT and height.Mag >= 2 and height.Mag < EXP_LIMIT and height.Mag == floor(height.Mag) then
+				return ApexNum.pent(base.Mag,height.Mag)
+			end
+			return continuousArrowTrusted(base, RANK3_VALUE, height, 0)
+		end,
+		hex = function(base: Value, height: Value): Value
+			if base.Flags == 0 and height.Flags == 0 and base.Layer == EMPTY_COORD and height.Layer == EMPTY_COORD and base.Rank == EMPTY_COORD and height.Rank == EMPTY_COORD and base.Sign > 0 and height.Sign > 0 and base.Mag > 1 and base.Mag < EXP_LIMIT and height.Mag >= 2 and height.Mag < EXP_LIMIT and height.Mag == floor(height.Mag) then
+				return ApexNum.hex(base.Mag,height.Mag)
+			end
+			return continuousArrowTrusted(base, RANK4_VALUE, height, 0)
+		end,
+	}
+end

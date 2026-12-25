@@ -4,16 +4,16 @@
 
 From ordinary game currencies to recursive numerical hierarchies and symbolic hyperoperations.
 
-![Version](https://img.shields.io/badge/version-5.3.0--rc.3-blue)
+![Version](https://img.shields.io/badge/version-5.3.0--rc.4-blue)
 ![Status](https://img.shields.io/badge/status-release%20candidate-orange)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
-![QA](https://img.shields.io/badge/recorded_assertions-61.46M-blue)
+![QA](https://img.shields.io/badge/recorded_assertions-63.73M-blue)
 
 ApexNum combines layered and recursive binary64 numbers, hyperoperations, symbolic Bowers exploding arrays (BEAF), bounded exact decimals and rationals, configurable formatting, and versioned serialization for large-number games and progression systems.
 
-**v5.3.0-rc.3 is a release candidate**, not a stable release. It corrects promoted reciprocal product cancellation, hardens invalid save inputs, and expands runtime QA. 61,466,269 counted assertions passed with zero failures. Real Roblox Studio and live DataStore validation remain pending.
+**v5.3.0-rc.4 is a release candidate.** It fixes oversized BEAF serialization and approximation metadata, accelerates parsing, comparison and formatting, and organizes the complete source into buildable sections. **63,731,210 counted assertions passed, with zero failures.** Real Roblox Studio and live DataStore validation remain pending.
 
-[Module](ApexNum.luau) · [Roblox model](ApexNum-v5.3.0-rc.3.rbxmx) · [API](docs/API.md) · [BEAF](docs/BEAF.md) · [Serialization](docs/Serialization.md) · [Limb limits](docs/Limits.md) · [QA report](benchmarks/results/v5.3.0-rc.3-summary.md) · [Changelog](CHANGELOG.md)
+[Module](ApexNum.luau) · [Roblox model](ApexNum-v5.3.0-rc.4.rbxmx) · [API](docs/API.md) · [BEAF](docs/BEAF.md) · [Serialization](docs/Serialization.md) · [Limb limits](docs/Limits.md) · [QA report](benchmarks/results/v5.3.0-rc.4-summary.md) · [Source layout](docs/Source.md) · [Changelog](CHANGELOG.md)
 
 ## Overview
 
@@ -25,16 +25,16 @@ ApexNum combines layered and recursive binary64 numbers, hyperoperations, symbol
 | Exact / Rational | Bounded decimal and rational arithmetic |
 | AL3 / AL4 / AL5 | Versioned leaderboard payloads |
 
-**Quick links:** [Getting started](#installation) · [Arithmetic](#numbers-and-arithmetic) · [BEAF](#hyperoperations-and-beaf) · [Limits](#limb-limits-and-uncapped-coordinates) · [Performance](#recorded-performance-and-qa) · [Testing](#expanded-qa-suite)
+**Quick links:** [Getting started](#installation) · [Arithmetic](#numbers-and-arithmetic) · [BEAF](#hyperoperations-and-beaf) · [Limits](#limb-limits-and-uncapped-coordinates) · [Performance](#performance-and-verification) · [Testing](#reproduce)
 
 ## Installation
 
-Insert the [Roblox model](ApexNum-v5.3.0-rc.3.rbxmx) into ReplicatedStorage, or copy [ApexNum.luau](ApexNum.luau) into a ModuleScript named `ApexNum`. No runtime dependencies are required.
+Insert the [Roblox model](ApexNum-v5.3.0-rc.4.rbxmx) into ReplicatedStorage, or copy [ApexNum.luau](ApexNum.luau) into a ModuleScript named `ApexNum`. No runtime dependencies are required.
 
 ```luau
 --!strict
 local A = require(game.ReplicatedStorage.ApexNum)
-print(A.VERSION) -- 5.3.0-rc.3
+print(A.VERSION) -- 5.3.0-rc.4
 ```
 
 ## Numbers and arithmetic
@@ -105,6 +105,10 @@ local power = assert(B.parse("{{2,3}^2^2}"))
 print((B.exactTerm(power, 1))) -- 4096
 print((B.evaluateExact(assert(B.parse("{(2^3)^2}"))))) -- 64
 print((B.evaluateExact(assert(B.parse("{2^(3^2)}"))))) -- 512
+
+local first = assert(B.parse("{2,100,2}"))
+local second = assert(B.parse("{2,101,2}"))
+print((B.compare(first, second))) -- -1
 ```
 
 `exactTerm` addresses a one-based coordinate; `evaluateExact` evaluates the complete row. These APIs return decimal strings plus an optional reason. Parentheses around the call select only its first return value. `BEAF.parse` preserves symbolic structure; `fromString` can reduce it. BEAF comparison is partial: nil with a reason is not equality. See the [grammar, examples and bounds](docs/BEAF.md).
@@ -147,7 +151,7 @@ assert(revision == 7 and A.structuralEq(row, restored))
 print(score or status, A.formatBEAF(restored))
 ```
 
-The score is an ordering projection, not lossless storage. Always save the complete payload with it; valid unranked rows have nil scores. Keep numeric and row leaderboards separate. Three of the 15 QA rows share the upper-interval score `9007199254740990`; their exact relative order may be indeterminate. **Deploy current readers before writers** because compact AL4 runs, grouped AL5 syntax and projection ranges require compatible readers. See [AL3/AL4/AL5 and migration](docs/Serialization.md) and [AL5 ordering](docs/AL5.md).
+The score is an ordering projection, not lossless storage. Always save the complete payload with it; valid unranked rows have nil scores. Keep numeric and row leaderboards separate. The upper-interval score `9007199254740990` can represent many distinct values; their exact relative order may be indeterminate. **Deploy current readers before writers** before emitting the newly supported large compact AL5 packets. See [AL3/AL4/AL5 and migration](docs/Serialization.md) and [AL5 ordering](docs/AL5.md).
 
 ## Limb limits and uncapped coordinates
 
@@ -172,33 +176,47 @@ assert(ok, tostring(reason))
 Use compressed runs rather than allocating dense tables; never expand a huge logical coordinate. The maximum repeated fixture used 59 AL3 bytes and 30 AL4 bytes. The 16-limb AL4 fixture uses 21 bytes. [All limits and measured sizes](docs/Limits.md).
 
 
+## Source development
+
+The 35 ordered source sections in `src/` generate the standalone ModuleScript without runtime dependencies or additional requires.
+
+```sh
+python3 tools/build.py
+python3 tools/build.py --check
+```
+
+See the [source guide](docs/Source.md) for the section responsibilities.
+
 ## Performance and verification
 
-Current RC.3 paired native CLI medians (Linux x86-64, 9 × 10,000 operations):
+Current RC.4 paired native CLI medians (Linux x86-64, seven alternating batches per implementation):
 
 | Workload | Time |
 |---|---:|
-| fromNumber | 242 ns/op |
-| add | 203 ns/op |
-| mul | 202 ns/op |
-| native product | 364 ns/op |
-| reciprocal product | 3565 ns/op |
-| format | 678 ns/op |
-| BEAF.parse | 1604 ns/op |
-| BEAF.exact | 265 ns/op |
-| AL3.write | 3590 ns/op |
-| AL4.write | 3752 ns/op |
-| AL4.read | 3279 ns/op |
-| AL5.write | 1904 ns/op |
+| flat parse cold | 1,252 ns/call |
+| grouped parse cold | 5,705 ns/call |
+| parse hot | 73 ns/call |
+| exact alternating big | 60 ns/call |
+| exact alternating small | 59 ns/call |
+| bounded format long | 255 ns/call |
+| comparison symbolic known | 591 ns/call |
+| comparison exact | 362 ns/call |
+| numeric add | 253 ns/call |
+| numeric format | 719 ns/call |
+| AL4 read | 3,418 ns/call |
+| compact rounded div | 335 ns/call |
+| batch mul (16 values) | 4,249 ns/call |
 
-Timings are local CLI samples, not guaranteed Studio performance.
+The alternating exact and symbolic comparisons measure the bounded two-entry caches. Cold inputs do not receive the same speedup. Compact rounded division and batch multiplication now preserve rounding metadata. Timing samples are not guaranteed Roblox Studio performance.
 
 | QA | Result |
 |---|---:|
 | Expanded deterministic campaign | 50,000,000 / 50,000,000 |
 | Original randomized main campaigns | 10,300,000 / 10,300,000 |
-| New focused, cancellation and integrity tests | 1,166,269 / 1,166,269 |
-| Total counted assertions | **61,466,269 passed; 0 failed** |
+| Product / save integrity regression | 1,166,269 / 1,166,269 |
+| New BEAF and Compact/batch checks | 774,017 / 774,017 |
+| PrecisionCore, numerical and million-case campaigns | 1,490,924 / 1,490,924 |
+| Total counted assertions | **63,731,210 passed; 0 failed** |
 | Independent BEAF integer oracle | 2,828 expressions passed |
 | Reconstructed Studio groups in CLI | 86/86 passed |
 | Old strict solver | Passed |
@@ -206,11 +224,11 @@ Timings are local CLI samples, not guaranteed Studio performance.
 | Stock whole-file new solver | Complexity budget remains |
 | Roblox Studio / live DataStores | Pending |
 
-[Full verification report](benchmarks/results/v5.3.0-rc.3-summary.md) · [Benchmark TSV](benchmarks/results/v5.3.0-rc.3-bench.tsv) · [QA archive](qa/ApexNum-v5.3.0-rc.3-QA.zip)
+[Full verification report](benchmarks/results/v5.3.0-rc.4-summary.md) · [Benchmark TSV](benchmarks/results/v5.3.0-rc.4-bench.tsv) · [QA archive](qa/ApexNum-v5.3.0-rc.4-QA.zip)
 
 ### Reproduce
 
-Extract the QA archive, install a matching native-enabled Luau CLI, and run the included run-rc3.sh. The expanded campaign can also be run directly from this repository:
+Extract the QA archive, install a matching native-enabled Luau CLI, and run the included run-rc4.sh. The expanded campaign can also be run directly from this repository:
 
 ```sh
 luau --codegen -O2 qa/FullQA.luau

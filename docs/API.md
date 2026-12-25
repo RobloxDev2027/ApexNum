@@ -1,4 +1,4 @@
-# ApexNum API guide — v5.3.0-rc.3
+# ApexNum API guide — v5.3.0-rc.4
 
 All examples assume `local Apex = require(game.ReplicatedStorage.ApexNum)`. The standard numerical engine represents magnitudes using layered binary64; symbolic rows and the Exact/Rational namespaces have different contracts.
 
@@ -217,7 +217,7 @@ Compact storage supports only compatible representations. Binary packing can als
 
 ## Compatibility
 
-rc.3 is a release candidate. Preserve complete save payloads and deploy readers before writers. See [verification](../benchmarks/results/v5.3.0-rc.3-summary.md) for measured behavior and remaining limits.
+rc.3 is a release candidate. Preserve complete save payloads and deploy readers before writers. See [verification](../benchmarks/results/v5.3.0-rc.4-summary.md) for measured behavior and remaining limits.
 
 ## Aggregate reliability
 

@@ -1,4 +1,4 @@
-# BEAF — v5.3.0-rc.3
+# BEAF — v5.3.0-rc.4
 
 ## Exact coordinates and whole rows
 
@@ -52,13 +52,27 @@ The identity {a}=a and the rule {a,b}=a^b determine the small cases. In {a,b,r},
 | Input bytes or total AL5 packet bytes | 1,048,576 each |
 | Longer linear numerical reduction | 64 fields and 64 steps |
 
-A.setCoordLimbLimit(nil) removes the configurable limit. Hard limits remain. Only compressed logical depth was tested at three quadrillion. The parser and AL5 have separate byte budgets, so a maximally sized expression may lack room for the AL5 header. Preserve symbolic data with B.parse before evaluating it. Ordinary fromString can reduce the expression irreversibly.
+A.setCoordLimbLimit(nil) removes the configurable limit. Hard limits remain. Only compressed logical depth was tested at three quadrillion. Canonical serialization preserves normal row spelling and compacts short repeated runs if their expanded spelling would exceed the one-megabyte parser boundary. The parser and AL5 still have separate byte budgets, so a maximally sized expression may lack room for the AL5 header. Preserve symbolic data with B.parse before evaluating it. Ordinary fromString can reduce the expression irreversibly.
 
 ## Formatting
 
 A.format(text,3,"beaf",80) keeps caret and parenthesis spelling. Pass a Row directly to keep its structure across display styles. Raw and exact return complete structural text and may exceed the display budget. Standard display can reduce brace strings. For example, {1,2,3,4,5,6,7,8,9,10} evaluates to 1. Use A.formatBEAF(row) for the full row and B.format(row,width) for a width-limited label.
 
 An explicit positive precision requests significant digits for the modern suffix and HUD styles. A missing precision keeps their previous default of up to two decimal places. Explicit zero keeps whole-coefficient rounding. Exact decimal rounding options are implemented by Scientific.format and the standard/scientific formatWith path. For 1.234567e1000 with precision 3 and width 80, standard and metric give 1.23e1000, extended gives 12.3TTrTg and comma gives 1.23e1,000. A narrow budget can force a shorter fallback. Use listFormats() for the 20 style names.
+
+## Proven comparisons
+
+For positive integer bases and heights at least two, three-coordinate Knuth-arrow rows can be compared when all three certified safe coordinates are componentwise ordered. Rank changes at base two and height two are an equality plateau. The literal four-field reduction `{b,2,1,2} = {b,b,b}` also participates in these proofs.
+
+```luau
+local B = require(game.ReplicatedStorage.ApexNum).BEAF
+local a = assert(B.parse("{2,100,2}"))
+local b = assert(B.parse("{2,101,2}"))
+print((B.compare(a,b))) -- -1
+print((B.compare(assert(B.parse("{3,2,1,2}")), assert(B.parse("{3,3,3}"))))) -- 0
+```
+
+This does not assign a total order or invent scores for unresolved rows. Cross-coordinate comparisons without a proof remain indeterminate.
 
 ## How AL5 ordering works
 
@@ -70,4 +84,4 @@ The upper interval has score 9007199254740990. Check A.lbinfo(row).Saturated. Th
 
 The linear notation reference is [Jonathan Bowers, Array Notation](https://polytope.net/hedrondude/array.htm). The grouped grammar, work limits and score projections are specific to ApexNum.
 
-See [AL5 protocol](AL5.md), [limb limits](Limits.md), and [recorded verification](../benchmarks/results/v5.3.0-rc.3-summary.md).
+See [AL5 protocol](AL5.md), [limb limits](Limits.md), and [recorded verification](../benchmarks/results/v5.3.0-rc.4-summary.md).

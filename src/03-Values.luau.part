@@ -1,0 +1,400 @@
+-- Internal module: Values
+local export_RANK2_VALUE: Value
+local export_RANK3_VALUE: Value
+local export_absTrusted: (Value)->Value
+local export_cloneValue: (x: Value) -> Value
+local export_fromNumber: (value: number) -> Value
+local export_hasHyperTrusted: (Value)->boolean
+local export_isApexValue: (any)->boolean
+local export_isApproximateTrusted: (Value)->boolean
+local export_isNestedHyperValue: (any)->boolean
+local export_isReciprocalTrusted: (Value)->boolean
+local export_makeInfinity: (sign: number) -> Value
+local export_makeNaN: () -> Value
+local export_makeOne: () -> Value
+local export_makeRawTrusted: (number,number,number,Coord?,Coord?,Coord?,number?)->Value
+local export_makeZero: () -> Value
+local export_negTrusted: (Value)->Value
+local export_normalizeValue: (Value)->Value
+local export_withApprox: (x: Value) -> Value
+local export_withApproxFrom1: (Value,Value)->Value
+local export_withApproxFrom2: (Value,Value,Value)->Value
+do
+	local LOG10_2 = shared.LOG10_2
+	local bnot = bit32.bnot
+	local compressionApproxFlag = shared.compressionApproxFlag
+	local coordAddOne = shared.coordAddOne
+	local coordSanitize = shared.coordSanitize
+	local function makeRawTrusted(sign: number, flags: number, mag: number, layer: Coord?, rank: Coord?, count: Coord?, phase: number?): Value
+		return (setmetatable({__ApexToken = VALUE_TOKEN,
+			Sign = if sign < 0 then -1 elseif sign > 0 then 1 else 0,
+			Mag = mag,
+			Flags = flags,
+			Layer = layer or EMPTY_COORD,
+			Rank = rank or EMPTY_COORD,
+			Count = count or EMPTY_COORD,
+			Phase = phase or 0,
+		},VALUE_MT) :: any) :: Value
+	end
+
+	local makeZero: () -> Value
+	makeZero = function(): Value
+		return makeRawTrusted(0, 0, 0, EMPTY_COORD, EMPTY_COORD, EMPTY_COORD)
+	end
+
+	local makeOne: () -> Value
+	makeOne = function(): Value
+		return makeRawTrusted(1, 0, 1, EMPTY_COORD, EMPTY_COORD, EMPTY_COORD)
+	end
+
+	local makeNaN: () -> Value
+	makeNaN = function(): Value
+		return makeRawTrusted(1, 0, 0 / 0, EMPTY_COORD, EMPTY_COORD, EMPTY_COORD)
+	end
+
+	local makeInfinity: (sign: number) -> Value
+	makeInfinity = function(sign: number): Value
+		return makeRawTrusted(if sign < 0 then -1 else 1, 0, HUGE, EMPTY_COORD, EMPTY_COORD, EMPTY_COORD)
+	end
+
+	local function isReciprocalTrusted(x: Value): boolean return band(x.Flags, FLAG_RECIPROCAL) ~= 0 end
+	local function isApproximateTrusted(x: Value): boolean return band(x.Flags, FLAG_APPROXIMATE) ~= 0 end
+
+	local function isApexValue(value: any): boolean
+		-- The token marks the originating module. This makes
+		-- the hot coerce/isApexNum path O(1) and prevents malformed look-alike tables
+		-- from reaching trusted coordinate/math code. Deep shape checks remain in
+		-- validate() for diagnostics.
+		return typeof_(value) == "table"
+			and (value :: any).__ApexToken == VALUE_TOKEN
+	end
+
+	local function isNestedHyperValue(value: any): boolean
+		return typeof_(value) == "table"
+			and (value :: any).__ApexNestedHyper == true
+			and (value :: any).__ApexNestedToken == NESTED_HYPER_TOKEN
+	end
+
+	-- Coords are frozen, so an ApexNum clone only needs a new outer table.
+	local cloneValue: (x: Value) -> Value
+	cloneValue = function(x: Value): Value
+		return (setmetatable({__ApexToken = VALUE_TOKEN, Sign = x.Sign, Mag = x.Mag, Flags = x.Flags, Layer = x.Layer, Rank = x.Rank, Count = x.Count, Phase = x.Phase},VALUE_MT) :: any) :: Value
+	end
+
+	local function hasHyperTrusted(x: Value): boolean
+		return #x.Rank > 0 and (#x.Count > 0 or x.Phase > 0)
+	end
+
+	local function negTrusted(x: Value): Value
+		if isNan(x.Mag) then return makeNaN() end
+		local s = x.Sign
+		return makeRawTrusted(if s == 0 then 0 else -s, x.Flags, x.Mag, x.Layer, x.Rank, x.Count, x.Phase)
+	end
+
+	local function absTrusted(x: Value): Value
+		if isNan(x.Mag) then return makeNaN() end
+		return makeRawTrusted(if x.Sign < 0 then 1 else x.Sign, x.Flags, x.Mag, x.Layer, x.Rank, x.Count, x.Phase)
+	end
+
+	local withApprox: (x: Value) -> Value
+	withApprox = function(x: Value): Value
+		-- Canonical specials never carry representation flags.
+		if isNan(x.Mag) or x.Mag == HUGE or x.Sign == 0 then return x end
+		local flags = bor(x.Flags, FLAG_APPROXIMATE)
+		if flags == x.Flags then return x end
+		return makeRawTrusted(x.Sign, flags, x.Mag, x.Layer, x.Rank, x.Count, x.Phase)
+	end
+
+	local function withApproxFrom1(out: Value, a: Value): Value
+		return if band(a.Flags,FLAG_APPROXIMATE) ~= 0 then withApprox(out) else out
+	end
+
+	local function withApproxFrom2(out: Value, a: Value, b: Value): Value
+		return if band(bor(a.Flags,b.Flags),FLAG_APPROXIMATE) ~= 0 then withApprox(out) else out
+	end
+
+	local function withReciprocal(x: Value, enabled: boolean): Value
+		local flags = if enabled then bor(x.Flags, FLAG_RECIPROCAL) else band(x.Flags, bnot(FLAG_RECIPROCAL))
+		if flags == x.Flags then return x end
+		return makeRawTrusted(x.Sign, flags, x.Mag, x.Layer, x.Rank, x.Count, x.Phase)
+	end
+
+	local function estimatedValueBytes(x: Value): number
+		return 48 + R.bytes(x.Layer) + R.bytes(x.Rank) + R.bytes(x.Count)
+	end
+
+	local function normalizeValue(x: Value): Value
+		local mag = x.Mag
+		if isNan(mag) then return makeNaN() end
+
+		local sign = x.Sign
+		if sign == 0 then return makeZero() end
+		if mag < 0 then
+			mag = -mag
+			sign = -sign
+		end
+		sign = if sign < 0 then -1 else 1
+
+		local flags = band(x.Flags, VALID_FLAG_MASK)
+		local layer = coordSanitize(x.Layer)
+		local rank = coordSanitize(x.Rank)
+		local count = coordSanitize(x.Count)
+		local phase = x.Phase
+		if isNan(phase) or isInf(phase) or phase < 0 or phase >= 1 then return makeNaN() end
+		if phase < CONTINUOUS_EPSILON then phase = 0 end
+		if 1 - phase < CONTINUOUS_EPSILON then
+			local nextCount, countApprox = coordAddOne(count)
+			count = nextCount
+			phase = 0
+			if countApprox then flags = bor(flags, FLAG_APPROXIMATE) end
+		end
+
+		if mag == HUGE then
+			if band(flags, FLAG_RECIPROCAL) ~= 0 then return makeZero() end
+			return makeInfinity(sign)
+		end
+
+		local rankZero = #rank == 0
+		if rankZero then
+			if #count > 0 or phase ~= 0 then
+				count = EMPTY_COORD
+				phase = 0
+				flags = bor(flags, FLAG_APPROXIMATE)
+			end
+		else
+			-- Hyper height is encoded as 1 + Count + Phase. Height 1 is just the
+			-- base itself and is therefore canonicalized out of hyper storage.
+			if #count == 0 and phase == 0 then
+				rank = EMPTY_COORD
+			else
+				-- The symbolic hyper compressor only represents positive bases > 1.
+				-- Direct base 1 collapses to 1; direct bases below 1 must be evaluated
+				-- explicitly because their reciprocal representation is different.
+				if #layer == 0 and mag == 1 and band(flags, FLAG_RECIPROCAL) == 0 then return makeOne() end
+				if #layer == 0 and mag < 1 and band(flags, FLAG_RECIPROCAL) == 0 then return makeNaN() end
+				return makeRawTrusted(sign, flags, mag, layer, rank, count, phase)
+			end
+		end
+
+		if #layer == 0 and mag == 0 then return makeZero() end
+
+		local layerLen = #layer
+		if layerLen <= 1 then
+			local directLayer = if layerLen == 0 then 0 else layer[1]
+			if directLayer == floor(directLayer) then
+				local remaining = directLayer
+				while remaining > 0 and mag <= LOG10_EXP_LIMIT do
+					local n = 10 ^ mag
+					if isInf(n) then break end
+					mag = n
+					remaining -= 1
+				end
+				if remaining ~= directLayer then
+					layer = if remaining == 0 then EMPTY_COORD else coordFromNumber(remaining)
+				end
+			end
+		end
+
+		if #layer == 0 and mag == 0 then return makeZero() end
+
+		if #layer == 0 and mag < 1 then
+			local inv = 1 / mag
+			flags = if band(flags, FLAG_RECIPROCAL) ~= 0
+				then band(flags, bnot(FLAG_RECIPROCAL))
+				else bor(flags, FLAG_RECIPROCAL)
+
+			if inv < HUGE then
+				mag = inv
+			else
+				mag = -log10(mag)
+				flags = bor(flags, FLAG_APPROXIMATE)
+				layer = COORD_1
+			end
+		end
+
+		if #layer == 0 and mag >= EXP_LIMIT and mag < HUGE then
+			if not (mag <= MAX_SAFE_INTEGER and mag == floor(mag)) then
+				local original = mag
+				mag = log10(mag)
+				flags = bor(flags, compressionApproxFlag(original, mag))
+				layer = COORD_1
+			end
+		end
+
+		-- 1 / 1 is exactly 1. Keep reciprocal as a representation property only
+		-- when it actually changes the numeric value.
+		if #layer == 0 and mag == 1 and band(flags, FLAG_RECIPROCAL) ~= 0 then
+			flags = band(flags, bnot(FLAG_RECIPROCAL))
+		end
+
+		return makeRawTrusted(sign, flags, mag, layer, EMPTY_COORD, EMPTY_COORD)
+	end
+
+	local function validOptionalSign(sign: number?): boolean
+		return sign == nil or sign == -1 or sign == 1
+	end
+
+	local fromNumber: (value: number) -> Value
+	fromNumber = function(value: number): Value
+		local magnitude = abs(value)
+		if magnitude >= 1 and magnitude < EXP_LIMIT then
+			return (setmetatable({__ApexToken = VALUE_TOKEN, Sign = if value < 0 then -1 else 1, Mag = magnitude, Flags = 0, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0},VALUE_MT) :: any) :: Value
+		end
+		if isNan(value) then return makeNaN() end
+		if value == 0 then return makeZero() end
+		if value == HUGE then return makeInfinity(1) end
+		if value == -HUGE then return makeInfinity(-1) end
+
+		local sign = if value < 0 then -1 else 1
+		local mag = magnitude
+
+		if mag < 1 then
+			local inv = 1 / mag
+			if inv == HUGE then
+				return makeRawTrusted(sign, bor(FLAG_RECIPROCAL, FLAG_APPROXIMATE), -log10(mag), COORD_1, EMPTY_COORD, EMPTY_COORD)
+			end
+			if inv >= EXP_LIMIT and not (inv <= MAX_SAFE_INTEGER and inv == floor(inv)) then
+				local lm = log10(inv)
+				local flags = bor(FLAG_RECIPROCAL, compressionApproxFlag(inv, lm))
+				return makeRawTrusted(sign, flags, lm, COORD_1, EMPTY_COORD, EMPTY_COORD)
+			end
+			return makeRawTrusted(sign, if 1/inv == mag then FLAG_RECIPROCAL else bor(FLAG_RECIPROCAL,FLAG_APPROXIMATE), inv, EMPTY_COORD, EMPTY_COORD, EMPTY_COORD)
+		end
+
+		if mag >= EXP_LIMIT and not (mag <= MAX_SAFE_INTEGER and mag == floor(mag)) then
+			local lm = log10(mag)
+			return makeRawTrusted(sign, compressionApproxFlag(mag, lm), lm, COORD_1, EMPTY_COORD, EMPTY_COORD)
+		end
+
+		return makeRawTrusted(sign, 0, mag, EMPTY_COORD, EMPTY_COORD, EMPTY_COORD)
+	end
+
+	-- Cached tiny values used by trusted kernels. They are never exposed or mutated,
+	-- so hot math avoids allocating a temporary ApexNum for the same constants.
+	local VALUE_HALF = fromNumber(0.5)
+	local VALUE_THIRD = fromNumber(1 / 3)
+	local RANK2_VALUE = fromNumber(2)
+	local RANK3_VALUE = fromNumber(3)
+	local RANK4_VALUE = fromNumber(4)
+	local VALUE_LN10 = fromNumber(LN10)
+	local VALUE_INV_LN10 = fromNumber(INV_LN10)
+	local VALUE_LOG10_2 = fromNumber(LOG10_2)
+	local VALUE_LOG2_10 = fromNumber(1 / LOG10_2)
+
+	local function fromScientific(mantissa: number, exponent: number): Value
+		if isNan(mantissa) or isNan(exponent) then return makeNaN() end
+		if mantissa == 0 then return makeZero() end
+		if exponent == 0 then return fromNumber(mantissa) end
+		if mantissa == HUGE or mantissa == -HUGE then return makeInfinity(if mantissa < 0 then -1 else 1) end
+		if exponent == HUGE then return makeInfinity(if mantissa < 0 then -1 else 1) end
+		if exponent == -HUGE then return makeZero() end
+
+		-- Canonical scientific normalization happens before native multiplication.
+		-- This guarantees new(1097,294), new(1.097,297), and "1097e294"
+		-- converge through the same mantissa/exponent representation.
+		local sign = if mantissa < 0 then -1 else 1
+		local absMantissa = abs(mantissa)
+		if absMantissa >= 1 and absMantissa < 10 and abs(exponent) > 308 then
+			local lg = exponent + log10(absMantissa)
+			local flags = if absMantissa == 1 and abs(exponent) <= MAX_SAFE_INTEGER then 0 else FLAG_APPROXIMATE
+			if lg < 0 then flags = bor(flags,FLAG_RECIPROCAL) end
+			return makeRawTrusted(sign,flags,abs(lg),COORD_1,EMPTY_COORD,EMPTY_COORD)
+		end
+		local mantissaLog = log10(absMantissa)
+		local shift = floor(mantissaLog)
+		local normalized: number
+
+		if shift >= -308 and shift <= 308 then
+			local scale = 10 ^ shift
+			if scale > 0 and scale < HUGE then
+				normalized = absMantissa / scale
+			else
+				normalized = 10 ^ (mantissaLog - shift)
+			end
+		else
+			normalized = 10 ^ (mantissaLog - shift)
+		end
+
+		-- Protect the [1,10) invariant against the last ulp at a decade boundary.
+		if normalized >= 10 then
+			normalized /= 10
+			shift += 1
+		elseif normalized < 1 then
+			normalized *= 10
+			shift -= 1
+		end
+
+		exponent += shift
+		-- Keep exact negative powers in the same representation as their reciprocals.
+		if normalized == 1 and exponent >= -MAX_SAFE_INTEGER and exponent <= -16 and exponent == floor(exponent) then
+			return makeRawTrusted(sign,FLAG_RECIPROCAL,-exponent,COORD_1)
+		end
+
+		if exponent >= -308 and exponent <= 308 then
+			local n = normalized * (10 ^ exponent)
+			if sign < 0 then n = -n end
+			if n ~= 0 and not isInf(n) and not isNan(n) then
+				-- Preserve legitimate fractional values instead of snapping near integers.
+				return fromNumber(n)
+			end
+		end
+
+		local logMag = exponent + log10(normalized)
+		local approximation = if normalized == 1 and abs(exponent) <= MAX_SAFE_INTEGER then 0 else FLAG_APPROXIMATE
+		if logMag >= 0 then
+			return makeRawTrusted(sign, approximation, logMag, COORD_1, EMPTY_COORD, EMPTY_COORD)
+		end
+		return makeRawTrusted(sign, bor(FLAG_RECIPROCAL, approximation), -logMag, COORD_1, EMPTY_COORD, EMPTY_COORD)
+	end
+	export_RANK2_VALUE = RANK2_VALUE
+	export_RANK3_VALUE = RANK3_VALUE
+	shared.RANK4_VALUE = RANK4_VALUE
+	shared.VALUE_HALF = VALUE_HALF
+	shared.VALUE_INV_LN10 = VALUE_INV_LN10
+	shared.VALUE_LN10 = VALUE_LN10
+	shared.VALUE_LOG10_2 = VALUE_LOG10_2
+	shared.VALUE_LOG2_10 = VALUE_LOG2_10
+	shared.VALUE_THIRD = VALUE_THIRD
+	export_absTrusted = absTrusted
+	export_cloneValue = cloneValue
+	shared.estimatedValueBytes = estimatedValueBytes
+	export_fromNumber = fromNumber
+	shared.fromScientific = fromScientific
+	export_hasHyperTrusted = hasHyperTrusted
+	export_isApexValue = isApexValue
+	export_isApproximateTrusted = isApproximateTrusted
+	export_isNestedHyperValue = isNestedHyperValue
+	export_isReciprocalTrusted = isReciprocalTrusted
+	export_makeInfinity = makeInfinity
+	export_makeNaN = makeNaN
+	export_makeOne = makeOne
+	export_makeRawTrusted = makeRawTrusted
+	export_makeZero = makeZero
+	export_negTrusted = negTrusted
+	export_normalizeValue = normalizeValue
+	shared.validOptionalSign = validOptionalSign
+	export_withApprox = withApprox
+	export_withApproxFrom1 = withApproxFrom1
+	export_withApproxFrom2 = withApproxFrom2
+	shared.withReciprocal = withReciprocal
+end
+local fromNumber: (value: number) -> Value = export_fromNumber
+local makeNaN: () -> Value = export_makeNaN
+local isReciprocalTrusted: (Value)->boolean = export_isReciprocalTrusted
+local isApexValue: (any)->boolean = export_isApexValue
+local hasHyperTrusted: (Value)->boolean = export_hasHyperTrusted
+local cloneValue: (x: Value) -> Value = export_cloneValue
+local makeInfinity: (sign: number) -> Value = export_makeInfinity
+local makeRawTrusted: (number,number,number,Coord?,Coord?,Coord?,number?)->Value = export_makeRawTrusted
+local isApproximateTrusted: (Value)->boolean = export_isApproximateTrusted
+local makeZero: () -> Value = export_makeZero
+local isNestedHyperValue: (any)->boolean = export_isNestedHyperValue
+local normalizeValue: (Value)->Value = export_normalizeValue
+local withApprox: (x: Value) -> Value = export_withApprox
+local negTrusted: (Value)->Value = export_negTrusted
+local makeOne: () -> Value = export_makeOne
+local withApproxFrom1: (Value,Value)->Value = export_withApproxFrom1
+local absTrusted: (Value)->Value = export_absTrusted
+local withApproxFrom2: (Value,Value,Value)->Value = export_withApproxFrom2
+local RANK2_VALUE: Value = export_RANK2_VALUE
+local RANK3_VALUE: Value = export_RANK3_VALUE
