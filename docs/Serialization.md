@@ -1,4 +1,4 @@
-# Serialization — v5.3.0-rc.2
+# Serialization — v5.3.0-rc.3
 
 | Format | Writer | Reader | Contents |
 |---|---|---|---|
@@ -46,7 +46,7 @@ AL5 unranked status means nil score, not zero. Retain the payload in a normal Da
 
 rc.2 can choose run encoding even for shorter eligible dense inputs. In the repeated-limb fixture, depth 16 changed from 40 to 21 bytes and depth 63 from 96 to 21 bytes. Maximum compressed depth is 3 quadrillion; see [limb limits](Limits.md). These are particular measured payloads, not guaranteed sizes for arbitrary coordinates.
 
-Deploy rc.2 readers before enabling rc.2 writers. Preserve the original score and payload, check decoded structural equality and explicitly re-encode to migrate. Old AL5 U packets remain valid with nil score. Old AL2 readers are retained; rc.2 did not add a separate AL2 fixture corpus. Rollback to rc.1 may require retaining rc.1-format backups. No automatic store migration or cross-store transaction is provided.
+Deploy current readers before enabling current writers. Preserve the original score and payload, check decoded structural equality and explicitly re-encode to migrate. Old AL5 U packets remain valid with nil score. Old AL2 readers are retained; rc.2 did not add a separate AL2 fixture corpus. Rollback to rc.1 may require retaining rc.1-format backups. No automatic store migration or cross-store transaction is provided.
 
 ## Other persistence APIs
 
@@ -56,4 +56,8 @@ Deploy rc.2 readers before enabling rc.2 writers. Preserve the original score an
 - `lbencodeMax`: pure numeric or row maximum selection with explicit failure reason; `encodeMax` and `updateMax` remain numeric only.
 - `Save.pack` / `Save.unpack`: typed records.
 
-[Recorded QA](../benchmarks/results/v5.3.0-rc.2-summary.md)
+[Recorded QA](../benchmarks/results/v5.3.0-rc.3-summary.md)
+
+## Checked inputs
+
+Binary pack and Save.restore return nil and a reason for invalid or unsupported values. Binary writers reject foreign/metatable-backed impostors before reading numerical fields. Numeric leaderboard writers reject unsupported input types instead of encoding them as NaN; explicitly supplied NaN remains supported. The canonical AL3, AL4, AL5 and AS1 encodings are unchanged.

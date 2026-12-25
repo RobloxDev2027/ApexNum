@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.3.0-rc.3 · 25 December 2026
+- Preserve finite product factors across exact promoted reciprocal pairs and use scaled binary accumulation for native temporary overflow/underflow.
+- Reject unsupported binary and leaderboard writer inputs instead of silently persisting NaN; reject hostile record metatables in checked restore and binary paths.
+- Add precise type annotations to internal module boundaries, resolving cascaded diagnostics under an expanded-budget new solver while retaining the original whole-module strict mode and old-solver pass.
+- Run the 50-million-check expanded deterministic campaign and add product-cancellation and save-integrity stress tests.
+- Keep the public API, AP/AX/AS and AL wire formats, compressed coordinate limits, BEAF grammar and display output unchanged.
+- Stock new-solver whole-file analysis budget and live Studio/DataStore verification remain release gates.
+
 ## 5.3.0-rc.2 · 24 December 2026
 
 - Added grouped positive-integer powers to the stack parser. Extended bounded decimal reduction to nested powers, nested coordinates and large integer bases. Kept one-based exactTerm and whole-row evaluateExact distinct.

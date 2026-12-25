@@ -1,4 +1,4 @@
-# BEAF — v5.3.0-rc.2
+# BEAF — v5.3.0-rc.3
 
 ## Exact coordinates and whole rows
 
@@ -70,4 +70,4 @@ The upper interval has score 9007199254740990. Check A.lbinfo(row).Saturated. Th
 
 The linear notation reference is [Jonathan Bowers, Array Notation](https://polytope.net/hedrondude/array.htm). The grouped grammar, work limits and score projections are specific to ApexNum.
 
-See [AL5 protocol](AL5.md), [limb limits](Limits.md), and [recorded verification](../benchmarks/results/v5.3.0-rc.2-summary.md).
+See [AL5 protocol](AL5.md), [limb limits](Limits.md), and [recorded verification](../benchmarks/results/v5.3.0-rc.3-summary.md).

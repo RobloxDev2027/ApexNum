@@ -1,4 +1,4 @@
-# ApexNum API guide — v5.3.0-rc.2
+# ApexNum API guide — v5.3.0-rc.3
 
 All examples assume `local Apex = require(game.ReplicatedStorage.ApexNum)`. The standard numerical engine represents magnitudes using layered binary64; symbolic rows and the Exact/Rational namespaces have different contracts.
 
@@ -217,4 +217,8 @@ Compact storage supports only compatible representations. Binary packing can als
 
 ## Compatibility
 
-rc.2 is a release candidate. Preserve complete save payloads and deploy readers before writers. See [verification](../benchmarks/results/v5.3.0-rc.2-summary.md) for measured behavior and remaining limits.
+rc.3 is a release candidate. Preserve complete save payloads and deploy readers before writers. See [verification](../benchmarks/results/v5.3.0-rc.3-summary.md) for measured behavior and remaining limits.
+
+## Aggregate reliability
+
+RC.3 product preserves independent factors by cancelling pairs of exactly matching represented positive magnitudes with opposite reciprocal orientation before combining unmatched factors. Product also recovers from temporary native overflow or underflow using scaled binary mantissas where the final native result is representable. Approximation flags are retained. This is not arbitrary-precision multiplication of unrelated layered operands.

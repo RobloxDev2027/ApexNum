@@ -1,4 +1,4 @@
-# AL5 leaderboard protocol — v5.3.0-rc.2
+# AL5 leaderboard protocol — v5.3.0-rc.3
 
 Ordinary numeric values write AL3 or AL4 via lbencodeCompact. Readers retain AL2/AL3/AL4 compatibility. Raw brace strings and parsed rows passed to either encoder now write AL5, even when reducible. The old explicit lbencode(value, kind) is an unranked typed Save wrapper with a placeholder zero; never submit that placeholder to an ordered store.
 
@@ -20,7 +20,7 @@ For AL5 maxima use lbencodeMax(oldScore,oldPayload,newRow). It uses proven compa
 
 ## Deployment
 
-1. Deploy rc.2 readers everywhere before enabling rc.2 writers. Use separate migration keys and preserve old packets until validation succeeds.
+1. Deploy current readers everywhere before enabling current writers. Use separate migration keys and preserve old packets until validation succeeds.
 2. Keep regular DataStore authoritative. In UpdateAsync read the latest record, check revision and compute the next candidate; store score and payload together. Cancel invalid or unchanged updates. Do not issue another store request inside the callback.
 3. Publish integer scores only after committing the authoritative record. Retry and reconcile failed index writes. Max-only index updates can prevent stale writes from lowering monotonic maxima; resets and unranked transitions require explicit reconciliation. Stores do not share a transaction.
 4. Read the full tied score group across pages before comparing exact payloads and using a stable player key for true ties. A single page cannot certify exact top players at a tied cutoff.
@@ -39,4 +39,4 @@ The linear notation reference is [Jonathan Bowers, Array Notation](https://polyt
 
 ## rc.2 migration
 
-New grouped expressions and newly ranked rows may be rejected by rc.1. Old U packets remain decodable with nil score even when re-encoding produces a numeric projection. Re-encode only as an explicit migration after verifying structure. See [serialization](Serialization.md) and [QA verification](../benchmarks/results/v5.3.0-rc.2-summary.md).
+New grouped expressions and newly ranked rows may be rejected by rc.1. Old U packets remain decodable with nil score even when re-encoding produces a numeric projection. Re-encode only as an explicit migration after verifying structure. See [serialization](Serialization.md) and [QA verification](../benchmarks/results/v5.3.0-rc.3-summary.md).

@@ -1,7 +1,7 @@
 --!strict
 --!optimize 2
 --!native
--- ApexNum 5.3.0-rc.2 | Standalone candidate. See verification report for supported domains.
+-- ApexNum 5.3.0-rc.3 | Standalone candidate. See verification report for supported domains.
 -- Typed forward declarations keep repeated kernels out of line to fit the native module budget.
 export type Coord = {number}
 export type Value = {
@@ -494,30 +494,30 @@ local slower = string.lower
 local tonumber_ = tonumber
 local ceil = math.ceil
 
-local export_CONTINUOUS_EPSILON: any
-local export_EXP_LIMIT: any
-local export_FLAG_APPROXIMATE: any
-local export_FLAG_RECIPROCAL: any
-local export_FLOAT_EPSILON: any
-local export_INV_LN10: any
-local export_LN10: any
-local export_LOG10_EXP_LIMIT: any
-local export_MAX_NATIVE_EXP: any
-local export_MAX_PARSE_COORD_LIMBS: any
-local export_MAX_SAFE_INTEGER: any
-local export_MIN_NORMAL: any
-local export_NESTED_HYPER_TOKEN: any
-local export_VALID_FLAG_MASK: any
+local export_CONTINUOUS_EPSILON: number
+local export_EXP_LIMIT: number
+local export_FLAG_APPROXIMATE: number
+local export_FLAG_RECIPROCAL: number
+local export_FLOAT_EPSILON: number
+local export_INV_LN10: number
+local export_LN10: number
+local export_LOG10_EXP_LIMIT: number
+local export_MAX_NATIVE_EXP: number
+local export_MAX_PARSE_COORD_LIMBS: number
+local export_MAX_SAFE_INTEGER: number
+local export_MIN_NORMAL: number
+local export_NESTED_HYPER_TOKEN: {}
+local export_VALID_FLAG_MASK: number
 local export_VALUE_MT: any
-local export_VALUE_TOKEN: any
-local export_policy: any
+local export_VALUE_TOKEN: {}
+local export_policy: {limit:number?}
 -- Internal module: Config
 do
 local ApexNum = api
 	ApexNum.DEFAULT_MAX_FORMAT_CHARS = 9
 	ApexNum.format = nil :: any
 
-	ApexNum.VERSION = "5.3.0-rc.2"
+	ApexNum.VERSION = "5.3.0-rc.3"
 	ApexNum.Version = ApexNum.VERSION
 	ApexNum.API_VERSION = 15
 	ApexNum.STORAGE_VERSION = 3
@@ -527,7 +527,7 @@ local ApexNum = api
 	ApexNum.FORMAT_VERSION = 14
 	ApexNum.LB_VERSION = 3
 	ApexNum.REPRESENTATION = "layered-f64"
-	ApexNum.RELEASE_ID = "20261224-530rc2"
+	ApexNum.RELEASE_ID = "20261225-530rc3"
 	ApexNum.USES_TABLE_VALUES = true
 	ApexNum.USES_METATABLES = true -- frozen coordinate and value metatables
 	ApexNum.USES_BUFFERS = false -- standard AP3 values remain buffer-free
@@ -535,8 +535,8 @@ local ApexNum = api
 	ApexNum.COORDINATES_COPY_ON_WRITE = true
 	ApexNum.COORDINATES_FROZEN = true
 	ApexNum.PERFORMANCE_VERSION = 35
-	ApexNum.MATH_CORRECTNESS_VERSION = 22
-	ApexNum.VALIDATION_VERSION = 10
+	ApexNum.MATH_CORRECTNESS_VERSION = 23
+	ApexNum.VALIDATION_VERSION = 11
 
 	local MIN_NORMAL = 2.2250738585072014e-308
 	local MAX_SAFE_INTEGER = 9007199254740991
@@ -606,40 +606,40 @@ local ApexNum = api
 	export_VALUE_TOKEN = VALUE_TOKEN
 	export_policy = policy
 end
-local MAX_SAFE_INTEGER = export_MAX_SAFE_INTEGER
-local VALUE_TOKEN = export_VALUE_TOKEN
-local EXP_LIMIT = export_EXP_LIMIT
-local FLAG_APPROXIMATE = export_FLAG_APPROXIMATE
-local policy = export_policy
-local FLAG_RECIPROCAL = export_FLAG_RECIPROCAL
-local MIN_NORMAL = export_MIN_NORMAL
-local LOG10_EXP_LIMIT = export_LOG10_EXP_LIMIT
-local LN10 = export_LN10
-local VALUE_MT = export_VALUE_MT
-local MAX_PARSE_COORD_LIMBS = export_MAX_PARSE_COORD_LIMBS
-local FLOAT_EPSILON = export_FLOAT_EPSILON
-local VALID_FLAG_MASK = export_VALID_FLAG_MASK
-local MAX_NATIVE_EXP = export_MAX_NATIVE_EXP
-local CONTINUOUS_EPSILON = export_CONTINUOUS_EPSILON
-local INV_LN10 = export_INV_LN10
-local NESTED_HYPER_TOKEN = export_NESTED_HYPER_TOKEN
-local export_COORD_1: any
-local export_COORD_2: any
-local export_EMPTY_COORD: any
+local MAX_SAFE_INTEGER: number = export_MAX_SAFE_INTEGER
+local VALUE_TOKEN: {} = export_VALUE_TOKEN
+local EXP_LIMIT: number = export_EXP_LIMIT
+local FLAG_APPROXIMATE: number = export_FLAG_APPROXIMATE
+local policy: {limit:number?} = export_policy
+local FLAG_RECIPROCAL: number = export_FLAG_RECIPROCAL
+local MIN_NORMAL: number = export_MIN_NORMAL
+local LOG10_EXP_LIMIT: number = export_LOG10_EXP_LIMIT
+local LN10: number = export_LN10
+local VALUE_MT: any = export_VALUE_MT
+local MAX_PARSE_COORD_LIMBS: number = export_MAX_PARSE_COORD_LIMBS
+local FLOAT_EPSILON: number = export_FLOAT_EPSILON
+local VALID_FLAG_MASK: number = export_VALID_FLAG_MASK
+local MAX_NATIVE_EXP: number = export_MAX_NATIVE_EXP
+local CONTINUOUS_EPSILON: number = export_CONTINUOUS_EPSILON
+local INV_LN10: number = export_INV_LN10
+local NESTED_HYPER_TOKEN: {} = export_NESTED_HYPER_TOKEN
+local export_COORD_1: Coord
+local export_COORD_2: Coord
+local export_EMPTY_COORD: Coord
 local export_R: any
-local export_coordCmp: any
-local export_coordEqual: any
-local export_coordFromNumber: any
-local export_coordIsZero: any
-local export_coordToNumber: any
-local export_isInf: any
-local export_isNan: any
+local export_coordCmp: (Coord,Coord)->number
+local export_coordEqual: (Coord,Coord)->boolean
+local export_coordFromNumber: (number)->Coord
+local export_coordIsZero: (Coord)->boolean
+local export_coordToNumber: (Coord)->number?
+local export_isInf: (x: number) -> boolean
+local export_isNan: (number)->boolean
 local export_limbCache: any
-local export_log1pStable: any
-local export_sanitizeFormatBudget: any
-local export_sanitizeIntegerOption: any
-local export_sanitizePlaces: any
-local export_trim: any
+local export_log1pStable: (number)->number
+local export_sanitizeFormatBudget: (number?)->number
+local export_sanitizeIntegerOption: (number?,number,number,number)->number
+local export_sanitizePlaces: (number?,number)->number
+local export_trim: (string)->string
 -- Internal module: Coordinates
 do
 local ApexNum = api
@@ -1384,43 +1384,43 @@ local ApexNum = api
 	export_sanitizePlaces = sanitizePlaces
 	export_trim = trim
 end
-local isNan = export_isNan
-local EMPTY_COORD = export_EMPTY_COORD
-local R = export_R
-local isInf = export_isInf
-local COORD_1 = export_COORD_1
-local coordCmp = export_coordCmp
-local COORD_2 = export_COORD_2
-local coordFromNumber = export_coordFromNumber
-local coordIsZero = export_coordIsZero
-local limbCache = export_limbCache
-local sanitizeFormatBudget = export_sanitizeFormatBudget
-local sanitizeIntegerOption = export_sanitizeIntegerOption
-local trim = export_trim
-local coordToNumber = export_coordToNumber
-local log1pStable = export_log1pStable
-local coordEqual = export_coordEqual
-local sanitizePlaces = export_sanitizePlaces
-local export_RANK2_VALUE: any
-local export_RANK3_VALUE: any
-local export_absTrusted: any
-local export_cloneValue: any
-local export_fromNumber: any
-local export_hasHyperTrusted: any
-local export_isApexValue: any
-local export_isApproximateTrusted: any
-local export_isNestedHyperValue: any
-local export_isReciprocalTrusted: any
-local export_makeInfinity: any
-local export_makeNaN: any
-local export_makeOne: any
-local export_makeRawTrusted: any
-local export_makeZero: any
-local export_negTrusted: any
-local export_normalizeValue: any
-local export_withApprox: any
-local export_withApproxFrom1: any
-local export_withApproxFrom2: any
+local isNan: (number)->boolean = export_isNan
+local EMPTY_COORD: Coord = export_EMPTY_COORD
+local R: any = export_R
+local isInf: (x: number) -> boolean = export_isInf
+local COORD_1: Coord = export_COORD_1
+local coordCmp: (Coord,Coord)->number = export_coordCmp
+local COORD_2: Coord = export_COORD_2
+local coordFromNumber: (number)->Coord = export_coordFromNumber
+local coordIsZero: (Coord)->boolean = export_coordIsZero
+local limbCache: any = export_limbCache
+local sanitizeFormatBudget: (number?)->number = export_sanitizeFormatBudget
+local sanitizeIntegerOption: (number?,number,number,number)->number = export_sanitizeIntegerOption
+local trim: (string)->string = export_trim
+local coordToNumber: (Coord)->number? = export_coordToNumber
+local log1pStable: (number)->number = export_log1pStable
+local coordEqual: (Coord,Coord)->boolean = export_coordEqual
+local sanitizePlaces: (number?,number)->number = export_sanitizePlaces
+local export_RANK2_VALUE: Value
+local export_RANK3_VALUE: Value
+local export_absTrusted: (Value)->Value
+local export_cloneValue: (x: Value) -> Value
+local export_fromNumber: (value: number) -> Value
+local export_hasHyperTrusted: (Value)->boolean
+local export_isApexValue: (any)->boolean
+local export_isApproximateTrusted: (Value)->boolean
+local export_isNestedHyperValue: (any)->boolean
+local export_isReciprocalTrusted: (Value)->boolean
+local export_makeInfinity: (sign: number) -> Value
+local export_makeNaN: () -> Value
+local export_makeOne: () -> Value
+local export_makeRawTrusted: (number,number,number,Coord?,Coord?,Coord?,number?)->Value
+local export_makeZero: () -> Value
+local export_negTrusted: (Value)->Value
+local export_normalizeValue: (Value)->Value
+local export_withApprox: (x: Value) -> Value
+local export_withApproxFrom1: (Value,Value)->Value
+local export_withApproxFrom2: (Value,Value,Value)->Value
 -- Internal module: Values
 do
 	local LOG10_2 = shared.LOG10_2
@@ -1781,27 +1781,27 @@ do
 	export_withApproxFrom2 = withApproxFrom2
 	shared.withReciprocal = withReciprocal
 end
-local fromNumber = export_fromNumber
-local makeNaN = export_makeNaN
-local isReciprocalTrusted = export_isReciprocalTrusted
-local isApexValue = export_isApexValue
-local hasHyperTrusted = export_hasHyperTrusted
-local cloneValue = export_cloneValue
-local makeInfinity = export_makeInfinity
-local makeRawTrusted = export_makeRawTrusted
-local isApproximateTrusted = export_isApproximateTrusted
-local makeZero = export_makeZero
-local isNestedHyperValue = export_isNestedHyperValue
-local normalizeValue = export_normalizeValue
-local withApprox = export_withApprox
-local negTrusted = export_negTrusted
-local makeOne = export_makeOne
-local withApproxFrom1 = export_withApproxFrom1
-local absTrusted = export_absTrusted
-local withApproxFrom2 = export_withApproxFrom2
-local RANK2_VALUE = export_RANK2_VALUE
-local RANK3_VALUE = export_RANK3_VALUE
-local export_coerce: any
+local fromNumber: (value: number) -> Value = export_fromNumber
+local makeNaN: () -> Value = export_makeNaN
+local isReciprocalTrusted: (Value)->boolean = export_isReciprocalTrusted
+local isApexValue: (any)->boolean = export_isApexValue
+local hasHyperTrusted: (Value)->boolean = export_hasHyperTrusted
+local cloneValue: (x: Value) -> Value = export_cloneValue
+local makeInfinity: (sign: number) -> Value = export_makeInfinity
+local makeRawTrusted: (number,number,number,Coord?,Coord?,Coord?,number?)->Value = export_makeRawTrusted
+local isApproximateTrusted: (Value)->boolean = export_isApproximateTrusted
+local makeZero: () -> Value = export_makeZero
+local isNestedHyperValue: (any)->boolean = export_isNestedHyperValue
+local normalizeValue: (Value)->Value = export_normalizeValue
+local withApprox: (x: Value) -> Value = export_withApprox
+local negTrusted: (Value)->Value = export_negTrusted
+local makeOne: () -> Value = export_makeOne
+local withApproxFrom1: (Value,Value)->Value = export_withApproxFrom1
+local absTrusted: (Value)->Value = export_absTrusted
+local withApproxFrom2: (Value,Value,Value)->Value = export_withApproxFrom2
+local RANK2_VALUE: Value = export_RANK2_VALUE
+local RANK3_VALUE: Value = export_RANK3_VALUE
+local export_coerce: (Input)->Value
 local export_textCache: any
 -- Internal module: Parse
 do
@@ -2204,8 +2204,8 @@ local ApexNum = api
 	shared.parseString = parseString
 	export_textCache = textCache
 end
-local coerce = export_coerce
-local textCache = export_textCache
+local coerce: (Input)->Value = export_coerce
+local textCache: any = export_textCache
 -- Internal module: Construct
 do
 local ApexNum = api
@@ -2468,10 +2468,10 @@ local ApexNum = api
 		return #x.Layer + #x.Rank + #x.Count
 	end
 end
-local export_absCmp: any
-local export_cmpTrusted: any
-local export_sameAbsCore: any
-local export_sameCore: any
+local export_absCmp: (Value,Value)->number
+local export_cmpTrusted: (Value,Value)->number
+local export_sameAbsCore: (Value,Value)->boolean
+local export_sameCore: (Value,Value)->boolean
 -- Internal module: Compare
 do
 local ApexNum = api
@@ -2613,13 +2613,13 @@ local ApexNum = api
 	export_sameAbsCore = sameAbsCore
 	export_sameCore = sameCore
 end
-local absCmp = export_absCmp
-local sameAbsCore = export_sameAbsCore
-local cmpTrusted = export_cmpTrusted
-local sameCore = export_sameCore
-local export_log10AbsTrusted: any
-local export_recipTrustedValue: any
-local export_toFiniteNumberOrNil: any
+local absCmp: (Value,Value)->number = export_absCmp
+local sameAbsCore: (Value,Value)->boolean = export_sameAbsCore
+local cmpTrusted: (Value,Value)->number = export_cmpTrusted
+local sameCore: (Value,Value)->boolean = export_sameCore
+local export_log10AbsTrusted: (Value)->Value
+local export_recipTrustedValue: (Value)->Value
+local export_toFiniteNumberOrNil: (Value)->number?
 -- Internal module: Logarithms
 do
 local ApexNum = api
@@ -2800,12 +2800,12 @@ local ApexNum = api
 	export_recipTrustedValue = recipTrustedValue
 	export_toFiniteNumberOrNil = toFiniteNumberOrNil
 end
-local toFiniteNumberOrNil = export_toFiniteNumberOrNil
-local log10AbsTrusted = export_log10AbsTrusted
-local recipTrustedValue = export_recipTrustedValue
-local export_addTrusted: any
-local export_boxResult: any
-local export_mulTrusted: any
+local toFiniteNumberOrNil: (Value)->number? = export_toFiniteNumberOrNil
+local log10AbsTrusted: (Value)->Value = export_log10AbsTrusted
+local recipTrustedValue: (Value)->Value = export_recipTrustedValue
+local export_addTrusted: (Value,Value,boolean)->Value
+local export_boxResult: (number)->Value
+local export_mulTrusted: (Value,Value)->Value
 -- Internal module: Arithmetic
 do
 local ApexNum = api
@@ -3331,10 +3331,10 @@ local ApexNum = api
 	shared.pow10NativeValue = pow10NativeValue
 	shared.pow10TrustedValue = pow10TrustedValue
 end
-local addTrusted = export_addTrusted
-local mulTrusted = export_mulTrusted
-local boxResult = export_boxResult
-local export_isIntegerTrusted: any
+local addTrusted: (Value,Value,boolean)->Value = export_addTrusted
+local mulTrusted: (Value,Value)->Value = export_mulTrusted
+local boxResult: (number)->Value = export_boxResult
+local export_isIntegerTrusted: (Value)->boolean
 -- Internal module: Integers
 do
 local ApexNum = api
@@ -3427,8 +3427,8 @@ local ApexNum = api
 	export_isIntegerTrusted = isIntegerTrusted
 	shared.parityTrusted = parityTrusted
 end
-local isIntegerTrusted = export_isIntegerTrusted
-local export_powNativeExponentTrusted: any
+local isIntegerTrusted: (Value)->boolean = export_isIntegerTrusted
+local export_powNativeExponentTrusted: (Value,number)->Value
 -- Internal module: Powers
 do
 local ApexNum = api
@@ -4345,7 +4345,7 @@ local ApexNum = api
 	export_powNativeExponentTrusted = powNativeExponentTrusted
 	shared.powTrusted = powTrusted
 end
-local powNativeExponentTrusted = export_powNativeExponentTrusted
+local powNativeExponentTrusted: (Value,number)->Value = export_powNativeExponentTrusted
 -- Internal module: Special
 do
 local ApexNum = api
@@ -6438,7 +6438,7 @@ local ApexNum = api
 			end
 			if type(v) == "table" and v.Length and R.isRow(v) then return R.rowFormat(v,b) end
 			if type(v) ~= "number" and not isNestedHyperValue(v) then
-				local x = coerce(v)
+				local x = coerce(v :: Input)
 				if (x.Mag == 1e10 and R.threshold == 3 and #x.Layer == 1) or #x.Rank > 0 or #x.Layer > 1 or (#x.Layer == 1 and x.Layer[1] ~= 1) then
 					return deep(x,sanitizePlaces(p,4),sanitizeFormatBudget(b))
 				end
@@ -6868,7 +6868,7 @@ local ApexNum = api
 				ExactString = formatNestedExpression(n, 0),
 			}
 		end
-		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
+		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value :: Input)
 		return {
 			Version = ApexNum.VERSION,
 			Sign = x.Sign,
@@ -7226,6 +7226,8 @@ local ApexNum = api
 		return type(payload)=="string" and sbyte(payload,3)==53 and ssub(payload,1,4)=="AL5|"
 	end
 	function ApexNum.lbencodeCompact(value: any): (number?,string,...string?)
+		local inputKind=typeof_(value)
+		if inputKind~="number" and inputKind~="string" and inputKind~="table" then error("unsupported leaderboard value",2) end
 		if type(value)~="number" and rowInput(value) then return ApexNum.lbencodeRow(value) end
 		if type(value) == "table" and not ApexNum.validate(value,true) then error("unsupported leaderboard value",2) end
 		if type(value)=="number" and abs(value)<1e12 and value==floor(value) then
@@ -7239,7 +7241,7 @@ local ApexNum = api
 		local cache = R.lbBinary
 		local item = cache and cache.pause == 0 and cache.map[value]
 		if item and type(value) == "number" and item.limit == policy.limit then return item.score,item.payload end
-		local x = if type(value) == "table" and value.__ApexToken == VALUE_TOKEN then value else coerce(value)
+		local x = if type(value) == "table" and value.__ApexToken == VALUE_TOKEN then value :: Value else coerce(value :: Input)
 		if type(value) == "string" and x.Mag ~= x.Mag and value ~= "NaN" then error("invalid numeric leaderboard text",2) end
 		if item and matches(item,x) then return item.score,item.payload end
 		local cacheable = type(value) ~= "string" and x.Mag == x.Mag and (type(value) == "number" or isApexValue(value))
@@ -7274,6 +7276,8 @@ local ApexNum = api
 		if type(value)~="number" and not kind and rowInput(value) then return ApexNum.lbencodeRow(value) end
 		-- Explicit unranked mode. Never guess the numeric ordering of a graph.
 		if kind then return 0,(assert(ApexNum.Save.pack(kind,value,1))) end
+		local inputKind=typeof_(value)
+		if inputKind~="number" and inputKind~="string" and inputKind~="table" then error("unsupported leaderboard value",2) end
 		if type(value) == "table" and not ApexNum.validate(value,true) then error("unsupported leaderboard value",2) end
 		if type(value)=="number" and abs(value)<1e12 and value==floor(value) then
 			local digits = scoreText(value)
@@ -7297,6 +7301,8 @@ local ApexNum = api
 	end
 
 	function ApexNum.lbpayload(value: Input, score: number?): string
+		local inputKind=typeof_(value)
+		if inputKind~="number" and inputKind~="string" and inputKind~="table" then error("unsupported leaderboard value",2) end
 		if rowInput(value) then local key,wire = ApexNum.lbencodeRow(value); return if score==nil or key==score then wire else "" end
 		if type(value) == "table" and not ApexNum.validate(value,true) then error("unsupported leaderboard value",2) end
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
@@ -7630,6 +7636,98 @@ local ApexNum = api
 			return nil
 		end
 
+		local function scaledFiniteProduct(values: {Input}): Value?
+			local mantissa,exponent=1,0
+			local zero,rounded=false,false
+			local exactProduct: (number,number)->boolean=shared.exactProduct
+			for i=1,#values do
+				local item=values[i]
+				local n: number
+				if type(item)=="number" then n=item
+				elseif type(item)=="table" and item.__ApexToken==VALUE_TOKEN and item.Layer==EMPTY_COORD and item.Rank==EMPTY_COORD then
+					if item.Flags==0 then n=item.Sign*item.Mag
+					elseif item.Flags==FLAG_RECIPROCAL then n=item.Sign/item.Mag
+					else return nil end
+				else return nil end
+				if not (abs(n)<HUGE) then return nil end
+				if n==0 then zero=true
+				else
+					local m,e=math.frexp(n)
+					if not exactProduct(mantissa,m) then rounded=true end
+					mantissa*=m
+					exponent+=e
+					if abs(mantissa)<0.5 then mantissa*=2;exponent-=1 end
+				end
+			end
+			if zero then return makeZero() end
+			if exponent>=-1073 and exponent<=1024 then
+				local result=math.ldexp(mantissa,exponent)
+				if result~=0 and abs(result)<HUGE then
+					local m,e=math.frexp(result)
+					local out=fromNumber(result)
+					return if rounded or m~=mantissa or e~=exponent then withApprox(out) else out
+				end
+			end
+			return nil
+		end
+
+	local function reciprocalProduct(values: {Input}): Value
+		local boxed: {Value}=tcreate(#values) :: {Value}
+		local direct,inverse=false,false
+		for i=1,#values do
+			local x=coerce(values[i])
+			if isNan(x.Mag) then return makeNaN() end
+			boxed[i]=x
+			if x.Sign~=0 and x.Mag<HUGE and (#x.Layer>0 or #x.Rank>0) then
+				if isReciprocalTrusted(x) then inverse=true else direct=true end
+			end
+		end
+		local skipped: {[number]:boolean}={}
+		if direct and inverse then
+			-- Pair only matching represented magnitudes before a dominating
+			-- hierarchy can erase an unrelated finite factor.
+			local terms: {{Index:number,Key:Value,Inverse:boolean}}={}
+			for i,x in boxed do
+				if x.Sign~=0 and x.Mag<HUGE and (#x.Layer>0 or #x.Rank>0) then
+					local reciprocal=isReciprocalTrusted(x)
+					terms[#terms+1]={Index=i,Key=if reciprocal then recipTrustedValue(x) else x,Inverse=reciprocal}
+				end
+			end
+			table.sort(terms,function(a,b) return absCmp(a.Key,b.Key)>0 end)
+			local i=1
+			while i<=#terms do
+				local first=terms[i]
+				local pendingDirect: {number}={}
+				local pendingInverse: {number}={}
+				local j=i
+				while j<=#terms and sameAbsCore(first.Key,terms[j].Key) do
+					local term=terms[j]
+					local stack=if term.Inverse then pendingInverse else pendingDirect
+					stack[#stack+1]=term.Index
+					j+=1
+				end
+				for k=1,min(#pendingDirect,#pendingInverse) do
+					skipped[pendingDirect[k]]=true
+					skipped[pendingInverse[k]]=true
+				end
+				i=j
+			end
+		end
+		local result: Value?=nil
+		local negative,approximate=false,false
+		for i,x in boxed do
+			if skipped[i] then
+				if x.Sign<0 then negative=not negative end
+				approximate=approximate or isApproximateTrusted(x)
+			else
+				result=if result then mulTrusted(result,x) else cloneValue(x)
+			end
+		end
+		local out=result or makeOne()
+		if negative then out=negTrusted(out) end
+		if approximate then out=withApprox(out) end
+		return out
+	end
 	local function sumFallback(values: {Input}): Value
 		-- Keep already-boxed inputs borrowed until we actually need writable
 		-- storage. Non-native coercions are materialized once; mixed-sign sorting
@@ -7718,9 +7816,9 @@ local ApexNum = api
 		end
 		local fast = productNative(values)
 		if fast then return fromNumber(fast) end
-		local out = cloneValue(coerce(values[1]))
-		for i = 2, #values do out = mulTrusted(out, coerce(values[i])) end
-		return out
+		local scaled=scaledFiniteProduct(values)
+		if scaled then return scaled end
+		return reciprocalProduct(values)
 	end
 
 	function ApexNum.mean(values: {Input}): Value
@@ -10717,8 +10815,10 @@ local ApexNum = api
 			return b
 		end
 		local function pack(value: Input,legacy: boolean?): (buffer?,string?)
+			local kind=typeof_(value)
+			if kind~="number" and kind~="string" and kind~="table" then return nil,"invalid-value" end
 			if type(value) == "number" and abs(value) <= MAX_SAFE_INTEGER and value == floor(value) then return integer(value,legacy),nil end
-			if type(value) == "table" and not isApexValue(value) then return nil,"invalid-value" end
+			if kind=="table" and (getmetatable(value :: any)~=VALUE_MT or not isApexValue(value)) then return nil,"invalid-value" end
 			local x = coerce(value)
 			if type(value) == "string" and isNan(x.Mag) and value ~= "NaN" then return nil,"invalid-text" end
 			local valid,reason = ApexNum.validate(x,true)
@@ -11793,7 +11893,7 @@ local ApexNum = api
 			return {Kind=kind,Text=text,Revision=n},nil
 		end
 		function S.restore(record: SaveRecord): (any,string?)
-			if type(record)~="table" or not revision(record.Revision) or type(record.Text)~="string" or #record.Text>1048576 then return nil,"invalid-record" end
+			if type(record)~="table" or getmetatable(record :: any)~=nil or not revision(record.Revision) or type(record.Text)~="string" or #record.Text>1048576 then return nil,"invalid-record" end
 			local kind,text = record.Kind,record.Text
 			if kind=="graph" then return ApexNum.Adaptive.decode(text) end
 			local ok,v = pcall(canonical,kind,text,true)
