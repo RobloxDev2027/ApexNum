@@ -1,4 +1,4 @@
-# ApexNum API guide — v5.3.0-rc.4
+# ApexNum API guide — v5.5.0-rc.1
 
 All examples assume `local Apex = require(game.ReplicatedStorage.ApexNum)`. The standard numerical engine represents magnitudes using layered binary64; symbolic rows and the Exact/Rational namespaces have different contracts.
 
@@ -160,7 +160,7 @@ The arrow argument order is base, rank, height. Rank 1 denotes exponentiation, r
 
 ## BEAF
 
-See [BEAF grammar, APIs and exact examples](BEAF.md) for `parse`, `term`, `at`, `exactTerm`, `evaluateExact`, `evaluate`, `resolve`, `compare`, `toString` and `format`. Compare can return nil when unresolved; structural equality is separate. Use `formatBEAF` for complete structural row text.
+See [BEAF grammar, APIs and exact examples](BEAF.md) for `parse`, `term`, `at`, `exactTerm`, `evaluateExact`, `evaluate`, `evaluateApprox`, `resolve`, `compare`, `toString` and `format`. Compare can return nil when unresolved; structural equality is separate. Use `formatBEAF` for complete structural row text.
 
 ## Leaderboard API
 
@@ -217,8 +217,12 @@ Compact storage supports only compatible representations. Binary packing can als
 
 ## Compatibility
 
-rc.3 is a release candidate. Preserve complete save payloads and deploy readers before writers. See [verification](../benchmarks/results/v5.3.0-rc.4-summary.md) for measured behavior and remaining limits.
+rc.3 is a release candidate. Preserve complete save payloads and deploy readers before writers. See [verification](../benchmarks/results/v5.5.0-rc.1-summary.md) for measured behavior and remaining limits.
 
 ## Aggregate reliability
 
 RC.3 product preserves independent factors by cancelling pairs of exactly matching represented positive magnitudes with opposite reciprocal orientation before combining unmatched factors. Product also recovers from temporary native overflow or underflow using scaled binary mantissas where the final native result is representable. Approximation flags are retained. This is not arbitrary-precision multiplication of unrelated layered operands.
+
+## New display styles and options
+
+`unicode` prints Unicode superscript scientific notation; `compactExponent` compacts large exponents using suffixes. Both are display-only and fall back to bounded scientific output when space is insufficient. `formatWith` and `compileFormatter` accept optional `Locale` (en-US, de-DE, fr-FR) and `ShowPlus`. Raw, exact and BEAF serialization are never localized. Style names are case-insensitive.

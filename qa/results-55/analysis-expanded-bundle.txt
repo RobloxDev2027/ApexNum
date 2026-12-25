@@ -1,0 +1,32 @@
+./ApexNum.luau(1,1): TypeError: Type inference failed to complete, you may see some confusing types and type errors.
+./ApexNum.luau(2297,20): TypeError: Cannot call a value of type *error-type* in union:
+  ((any) -> (Coord?, number?)) | *error-type*
+./ApexNum.luau(2303,27): TypeError: Expected type table, got 'never & ~nil' instead
+./ApexNum.luau(2303,41): TypeError: Expected type table, got 'never & ~nil' instead
+./ApexNum.luau(2390,16): TypeError: Cannot call a value of type *error-type* in union:
+  ((any) -> (Coord?, number?)) | *error-type*
+./ApexNum.luau(2391,66): TypeError: Cannot call a value of type *error-type* in union:
+  ((any) -> (Coord?, number?)) | *error-type*
+./ApexNum.luau(2392,155): TypeError: Cannot call a value of type *error-type* in union:
+  ((any) -> (Coord?, number?)) | *error-type*
+./ApexNum.luau(2394,20): TypeError: Expected type table, got '(never & ~nil) | (never & ~nil)' instead
+./ApexNum.luau(2405,16): TypeError: Cannot call a value of type *error-type* in union:
+  ((any) -> (Coord?, number?)) | *error-type*
+./ApexNum.luau(2406,17): TypeError: Cannot call a value of type *error-type* in union:
+  ((any) -> (Coord?, number?)) | *error-type*
+./ApexNum.luau(2407,17): TypeError: Cannot call a value of type *error-type* in union:
+  ((any) -> (Coord?, number?)) | *error-type*
+./ApexNum.luau(5559,17): TypeError: Cannot call a value of type *error-type* in union:
+  ((Coord) -> Coord) | *error-type*
+./ApexNum.luau(5586,16): TypeError: Cannot call a value of type *error-type* in union:
+  ((Coord) -> Coord) | *error-type*
+./ApexNum.luau(5594,16): TypeError: Cannot call a value of type *error-type* in union:
+  ((Coord) -> Coord) | *error-type*
+./ApexNum.luau(5602,16): TypeError: Cannot call a value of type *error-type* in union:
+  ((Coord) -> Coord) | *error-type*
+./ApexNum.luau(5862,4): TypeError: Cannot call a value of type *error-type* in union:
+  ((Coord, string) -> ()) | *error-type*
+./ApexNum.luau(7885,17): TypeError: Cannot call a value of type *error-type* in union:
+  ((string, boolean) -> Value) | *error-type*
+./ApexNum.luau(9398,30): TypeError: Cannot call a value of type *error-type* in union:
+  ((string, boolean) -> Value) | *error-type*

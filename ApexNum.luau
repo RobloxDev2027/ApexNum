@@ -1,8 +1,7 @@
 --!strict
 --!optimize 2
 --!native
--- ApexNum 5.3.0-rc.4 | Standalone candidate. See verification report for supported domains.
--- Typed forward declarations keep repeated kernels out of line to fit the native module budget.
+
 export type Coord = {number}
 export type Value = {
 	__ApexNum: true,
@@ -37,8 +36,10 @@ export type FormatOptions = {
 	Places: number?,
 	Precision: number?,
 	MaxChars: number?,
+	Locale: string?,
+	ShowPlus: boolean?,
 }
-export type FormatStyle = "beaf" | "depth" | "metric" | "alphabetic" | "extended" | "hybrid" | "words" | "hud" | "standard" | "compact" | "suffix" | "scientific" | "engineering" | "exponent" | "comma" | "layer" | "hyper" | "limb" | "raw" | "exact"
+export type FormatStyle = "beaf" | "depth" | "metric" | "alphabetic" | "extended" | "hybrid" | "words" | "hud" | "standard" | "compact" | "suffix" | "scientific" | "engineering" | "exponent" | "comma" | "layer" | "hyper" | "limb" | "raw" | "exact" | "unicode" | "compactExponent"
 export type RowPacket = {Version:number,Score:number?,Payload:string}
 export type RowChunks = {Version:number,Score:number?,Chunks:{string}}
 export type LBPacket = {
@@ -156,7 +157,7 @@ export type API = {
 		calculate: (op: string,a: number|string,b: number|string) -> AdaptiveResult,
 		precision: (op: string,a: number,b: number) -> (number?,string),
 	},
-	BEAF: {isRow: (any) -> boolean, fromValue: (Input) -> Row?, resolve: (Row) -> (Value | Row), parse: (string) -> Row?, at: (Row,number) -> number?, term: (Row,number) -> string?, exactTerm: (Row,number) -> (string?,string?), compare: (Row,Row) -> (number?,string?), toString: (Row) -> string?, evaluateExact: (Row) -> (string?,string?), evaluate: (Row) -> (Value?,string?), format: (Row,number?) -> string?},
+	BEAF: {isRow: (any) -> boolean, fromValue: (Input) -> Row?, resolve: (Row) -> (Value | Row), parse: (string) -> Row?, at: (Row,number) -> number?, term: (Row,number) -> string?, exactTerm: (Row,number) -> (string?,string?), compare: (Row,Row) -> (number?,string?), toString: (Row) -> string?, evaluateExact: (Row) -> (string?,string?), evaluate: (Row) -> (Value?,string?), evaluateApprox: (Row) -> (Value?,string?), format: (Row,number?) -> string?},
 	Binary: {VERSION: number, packV1: (Input) -> (buffer?,string?), pack: (Input) -> (buffer?,string?), unpack: (buffer) -> (Value?,string?)},
 	CONTINUOUS_HYPER_MODE: string,
 	COORDINATES_COPY_ON_WRITE: boolean,
@@ -468,8 +469,8 @@ export type API = {
 	validate: (value: any, deep: boolean?) -> (boolean, string?),
 }
 
+
 local ApexNum: any = {}
-local shared: any = {}
 local tfreeze = table.freeze
 local HUGE = math.huge
 local abs = math.abs
@@ -494,48 +495,56 @@ local slower = string.lower
 local tonumber_ = tonumber
 local ceil = math.ceil
 
--- Internal module: Config
-local export_CONTINUOUS_EPSILON: number
-local export_EXP_LIMIT: number
-local export_FLAG_APPROXIMATE: number
-local export_FLAG_RECIPROCAL: number
-local export_FLOAT_EPSILON: number
-local export_INV_LN10: number
-local export_LN10: number
-local export_LOG10_EXP_LIMIT: number
-local export_MAX_NATIVE_EXP: number
-local export_MAX_PARSE_COORD_LIMBS: number
-local export_MAX_SAFE_INTEGER: number
-local export_MIN_NORMAL: number
-local export_NESTED_HYPER_TOKEN: {}
-local export_VALID_FLAG_MASK: number
-local export_VALUE_MT: any
-local export_VALUE_TOKEN: {}
-local export_policy: {limit:number?}
+-- Config
+local slot_CONTINUOUS_EPSILON: number
+local slot_EXP_LIMIT: number
+local slot_FLAG_APPROXIMATE: number
+local slot_FLAG_RECIPROCAL: number
+local slot_FLOAT_EPSILON: number
+local slot_INV_LN10: number
+local slot_LN10: number
+local slot_LOG10_EXP_LIMIT: number
+local slot_MAX_NATIVE_EXP: number
+local slot_MAX_PARSE_COORD_LIMBS: number
+local slot_MAX_SAFE_INTEGER: number
+local slot_MIN_NORMAL: number
+local slot_NESTED_HYPER_TOKEN: {}
+local slot_VALID_FLAG_MASK: number
+local slot_VALUE_MT: any
+local slot_VALUE_TOKEN: {}
+local slot_k_ADDITION_CUTOFF: number
+local slot_k_DEFAULT_COORD_LIMB_LIMIT: number
+local slot_k_LOG10_2: number
+local slot_k_LOG10_MAX_SAFE_INTEGER: number
+local slot_k_MAX_CONTINUOUS_EXPLICIT_STEPS: number
+local slot_k_MAX_CONTINUOUS_RANK: number
+local slot_k_MAX_EXPLICIT_ITERATIONS: number
+local slot_k_SUFFIX_TO_GROUP: {[string]: number}
+local slot_policy: {limit:number?}
 do
 	ApexNum.DEFAULT_MAX_FORMAT_CHARS = 9
 	ApexNum.format = nil :: any
 
-	ApexNum.VERSION = "5.3.0-rc.4"
+	ApexNum.VERSION = "5.5.0-rc.1"
 	ApexNum.Version = ApexNum.VERSION
-	ApexNum.API_VERSION = 15
+	ApexNum.API_VERSION = 16
 	ApexNum.STORAGE_VERSION = 3
-	ApexNum.MATH_VERSION = 9
+	ApexNum.MATH_VERSION = 10
 	ApexNum.HIERARCHY_VERSION = 2
 	ApexNum.STRING_VERSION = 5
-	ApexNum.FORMAT_VERSION = 14
+	ApexNum.FORMAT_VERSION = 15
 	ApexNum.LB_VERSION = 3
 	ApexNum.REPRESENTATION = "layered-f64"
-	ApexNum.RELEASE_ID = "20261225-530rc4"
+	ApexNum.RELEASE_ID = "20261225-550rc1"
 	ApexNum.USES_TABLE_VALUES = true
 	ApexNum.USES_METATABLES = true -- frozen coordinate and value metatables
 	ApexNum.USES_BUFFERS = false -- standard AP3 values remain buffer-free
 	ApexNum.HAS_COMPACT_BUFFERS = true
 	ApexNum.COORDINATES_COPY_ON_WRITE = true
 	ApexNum.COORDINATES_FROZEN = true
-	ApexNum.PERFORMANCE_VERSION = 36
-	ApexNum.MATH_CORRECTNESS_VERSION = 24
-	ApexNum.VALIDATION_VERSION = 12
+	ApexNum.PERFORMANCE_VERSION = 37
+	ApexNum.MATH_CORRECTNESS_VERSION = 25
+	ApexNum.VALIDATION_VERSION = 13
 
 	local MIN_NORMAL = 2.2250738585072014e-308
 	local MAX_SAFE_INTEGER = 9007199254740991
@@ -579,69 +588,76 @@ do
 	local NESTED_HYPER_TOKEN = tfreeze({})
 
 	-- Coordinate arrays are immutable/copy-on-write. Values can share them safely,
-	shared.ADDITION_CUTOFF = ADDITION_CUTOFF
-	export_CONTINUOUS_EPSILON = CONTINUOUS_EPSILON
-	shared.DEFAULT_COORD_LIMB_LIMIT = DEFAULT_COORD_LIMB_LIMIT
-	export_EXP_LIMIT = EXP_LIMIT
-	export_FLAG_APPROXIMATE = FLAG_APPROXIMATE
-	export_FLAG_RECIPROCAL = FLAG_RECIPROCAL
-	export_FLOAT_EPSILON = FLOAT_EPSILON
-	export_INV_LN10 = INV_LN10
-	export_LN10 = LN10
-	shared.LOG10_2 = LOG10_2
-	export_LOG10_EXP_LIMIT = LOG10_EXP_LIMIT
-	shared.LOG10_MAX_SAFE_INTEGER = LOG10_MAX_SAFE_INTEGER
-	shared.MAX_CONTINUOUS_EXPLICIT_STEPS = MAX_CONTINUOUS_EXPLICIT_STEPS
-	shared.MAX_CONTINUOUS_RANK = MAX_CONTINUOUS_RANK
-	shared.MAX_EXPLICIT_ITERATIONS = MAX_EXPLICIT_ITERATIONS
-	export_MAX_NATIVE_EXP = MAX_NATIVE_EXP
-	export_MAX_PARSE_COORD_LIMBS = MAX_PARSE_COORD_LIMBS
-	export_MAX_SAFE_INTEGER = MAX_SAFE_INTEGER
-	export_MIN_NORMAL = MIN_NORMAL
-	export_NESTED_HYPER_TOKEN = NESTED_HYPER_TOKEN
-	shared.SUFFIX_TO_GROUP = SUFFIX_TO_GROUP
-	export_VALID_FLAG_MASK = VALID_FLAG_MASK
-	export_VALUE_MT = VALUE_MT
-	export_VALUE_TOKEN = VALUE_TOKEN
-	export_policy = policy
+	slot_CONTINUOUS_EPSILON = CONTINUOUS_EPSILON
+	slot_EXP_LIMIT = EXP_LIMIT
+	slot_FLAG_APPROXIMATE = FLAG_APPROXIMATE
+	slot_FLAG_RECIPROCAL = FLAG_RECIPROCAL
+	slot_FLOAT_EPSILON = FLOAT_EPSILON
+	slot_INV_LN10 = INV_LN10
+	slot_LN10 = LN10
+	slot_LOG10_EXP_LIMIT = LOG10_EXP_LIMIT
+	slot_MAX_NATIVE_EXP = MAX_NATIVE_EXP
+	slot_MAX_PARSE_COORD_LIMBS = MAX_PARSE_COORD_LIMBS
+	slot_MAX_SAFE_INTEGER = MAX_SAFE_INTEGER
+	slot_MIN_NORMAL = MIN_NORMAL
+	slot_NESTED_HYPER_TOKEN = NESTED_HYPER_TOKEN
+	slot_VALID_FLAG_MASK = VALID_FLAG_MASK
+	slot_VALUE_MT = VALUE_MT
+	slot_VALUE_TOKEN = VALUE_TOKEN
+	slot_k_ADDITION_CUTOFF = ADDITION_CUTOFF
+	slot_k_DEFAULT_COORD_LIMB_LIMIT = DEFAULT_COORD_LIMB_LIMIT
+	slot_k_LOG10_2 = LOG10_2
+	slot_k_LOG10_MAX_SAFE_INTEGER = LOG10_MAX_SAFE_INTEGER
+	slot_k_MAX_CONTINUOUS_EXPLICIT_STEPS = MAX_CONTINUOUS_EXPLICIT_STEPS
+	slot_k_MAX_CONTINUOUS_RANK = MAX_CONTINUOUS_RANK
+	slot_k_MAX_EXPLICIT_ITERATIONS = MAX_EXPLICIT_ITERATIONS
+	slot_k_SUFFIX_TO_GROUP = SUFFIX_TO_GROUP
+	slot_policy = policy
 end
-local MAX_SAFE_INTEGER: number = export_MAX_SAFE_INTEGER
-local VALUE_TOKEN: {} = export_VALUE_TOKEN
-local EXP_LIMIT: number = export_EXP_LIMIT
-local FLAG_APPROXIMATE: number = export_FLAG_APPROXIMATE
-local policy: {limit:number?} = export_policy
-local FLAG_RECIPROCAL: number = export_FLAG_RECIPROCAL
-local MIN_NORMAL: number = export_MIN_NORMAL
-local LOG10_EXP_LIMIT: number = export_LOG10_EXP_LIMIT
-local LN10: number = export_LN10
-local VALUE_MT: any = export_VALUE_MT
-local MAX_PARSE_COORD_LIMBS: number = export_MAX_PARSE_COORD_LIMBS
-local FLOAT_EPSILON: number = export_FLOAT_EPSILON
-local VALID_FLAG_MASK: number = export_VALID_FLAG_MASK
-local MAX_NATIVE_EXP: number = export_MAX_NATIVE_EXP
-local CONTINUOUS_EPSILON: number = export_CONTINUOUS_EPSILON
-local INV_LN10: number = export_INV_LN10
-local NESTED_HYPER_TOKEN: {} = export_NESTED_HYPER_TOKEN
--- Internal module: Coordinates
-local export_COORD_1: Coord
-local export_COORD_2: Coord
-local export_EMPTY_COORD: Coord
-local export_R: any
-local export_coordCmp: (Coord,Coord)->number
-local export_coordEqual: (Coord,Coord)->boolean
-local export_coordFromNumber: (number)->Coord
-local export_coordIsZero: (Coord)->boolean
-local export_coordToNumber: (Coord)->number?
-local export_isInf: (x: number) -> boolean
-local export_isNan: (number)->boolean
-local export_limbCache: any
-local export_log1pStable: (number)->number
-local export_sanitizeFormatBudget: (number?)->number
-local export_sanitizeIntegerOption: (number?,number,number,number)->number
-local export_sanitizePlaces: (number?,number)->number
-local export_trim: (string)->string
+
+-- Coordinates
+local slot_COORD_1: Coord
+local slot_COORD_2: Coord
+local slot_EMPTY_COORD: Coord
+local slot_R: any
+local slot_coordCmp: (Coord,Coord)->number
+local slot_coordEqual: (Coord,Coord)->boolean
+local slot_coordFromNumber: (number)->Coord
+local slot_coordIsZero: (Coord)->boolean
+local slot_coordToNumber: (Coord)->number?
+local slot_isInf: (x: number) -> boolean
+local slot_isNan: (number)->boolean
+local slot_k_SMALL_COORDS: {Coord}
+local slot_k_collapseCoordPair: (number,number)->number?
+local slot_k_compressionApproxFlag: (number,number)->number
+local slot_k_coordAddOne: (Coord)->(Coord,boolean)
+local slot_k_coordAddSmall: (Coord,number)->(Coord,boolean)
+local slot_k_coordCanonicalizeOwned: (Coord,number)->Coord
+local slot_k_coordDirect: (number)->Coord
+local slot_k_coordPrepend: (number,Coord)->Coord
+local slot_k_coordSanitize: (Coord)->Coord
+local slot_k_coordSubOne: (Coord)->(Coord,boolean)
+local slot_k_coordSubSmall: (Coord,number)->(Coord,boolean)
+local slot_k_coordToText: (Coord,number?)->string
+local slot_k_dynamicCoords: {number}
+local slot_k_expMinusOne: (number)->number
+local slot_limbCache: any
+local slot_log1pStable: (number)->number
+local slot_sanitizeFormatBudget: (number?)->number
+local slot_sanitizeIntegerOption: (number?,number,number,number)->number
+local slot_sanitizePlaces: (number?,number)->number
+local slot_trim: (string)->string
 do
-	local LOG10_MAX_SAFE_INTEGER = shared.LOG10_MAX_SAFE_INTEGER
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local FLOAT_EPSILON = slot_FLOAT_EPSILON
+	local LN10 = slot_LN10
+	local LOG10_EXP_LIMIT = slot_LOG10_EXP_LIMIT
+	local MAX_NATIVE_EXP = slot_MAX_NATIVE_EXP
+	local MAX_PARSE_COORD_LIMBS = slot_MAX_PARSE_COORD_LIMBS
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local __k_LOG10_MAX_SAFE_INTEGER = slot_k_LOG10_MAX_SAFE_INTEGER
+	local policy = slot_policy
+	local LOG10_MAX_SAFE_INTEGER = __k_LOG10_MAX_SAFE_INTEGER
 	-- making clones and sign-only transforms O(1) in coordinate limb count.
 	local EMPTY_COORD: Coord = tfreeze({}) :: any
 	local dynamicCoords: {number} = {}
@@ -1350,82 +1366,99 @@ do
 		end
 		return "R[" .. tconcat(parts, ",") .. "]"
 	end
-	export_COORD_1 = COORD_1
-	export_COORD_2 = COORD_2
-	export_EMPTY_COORD = EMPTY_COORD
-	export_R = R
-	shared.SMALL_COORDS = SMALL_COORDS
-	shared.collapseCoordPair = collapseCoordPair
-	shared.compressionApproxFlag = compressionApproxFlag
-	shared.coordAddOne = coordAddOne
-	shared.coordAddSmall = coordAddSmall
-	shared.coordCanonicalizeOwned = coordCanonicalizeOwned
-	export_coordCmp = coordCmp
-	shared.coordDirect = coordDirect
-	export_coordEqual = coordEqual
-	export_coordFromNumber = coordFromNumber
-	export_coordIsZero = coordIsZero
-	shared.coordPrepend = coordPrepend
-	shared.coordSanitize = coordSanitize
-	shared.coordSubOne = coordSubOne
-	shared.coordSubSmall = coordSubSmall
-	export_coordToNumber = coordToNumber
-	shared.coordToText = coordToText
-	shared.dynamicCoords = dynamicCoords
-	shared.expMinusOne = expMinusOne
-	export_isInf = isInf
-	export_isNan = isNan
-	export_limbCache = limbCache
-	export_log1pStable = log1pStable
-	export_sanitizeFormatBudget = sanitizeFormatBudget
-	export_sanitizeIntegerOption = sanitizeIntegerOption
-	export_sanitizePlaces = sanitizePlaces
-	export_trim = trim
+	slot_COORD_1 = COORD_1
+	slot_COORD_2 = COORD_2
+	slot_EMPTY_COORD = EMPTY_COORD
+	slot_R = R
+	slot_coordCmp = coordCmp
+	slot_coordEqual = coordEqual
+	slot_coordFromNumber = coordFromNumber
+	slot_coordIsZero = coordIsZero
+	slot_coordToNumber = coordToNumber
+	slot_isInf = isInf
+	slot_isNan = isNan
+	slot_k_SMALL_COORDS = SMALL_COORDS
+	slot_k_collapseCoordPair = collapseCoordPair
+	slot_k_compressionApproxFlag = compressionApproxFlag
+	slot_k_coordAddOne = coordAddOne
+	slot_k_coordAddSmall = coordAddSmall
+	slot_k_coordCanonicalizeOwned = coordCanonicalizeOwned
+	slot_k_coordDirect = coordDirect
+	slot_k_coordPrepend = coordPrepend
+	slot_k_coordSanitize = coordSanitize
+	slot_k_coordSubOne = coordSubOne
+	slot_k_coordSubSmall = coordSubSmall
+	slot_k_coordToText = coordToText
+	slot_k_dynamicCoords = dynamicCoords
+	slot_k_expMinusOne = expMinusOne
+	slot_limbCache = limbCache
+	slot_log1pStable = log1pStable
+	slot_sanitizeFormatBudget = sanitizeFormatBudget
+	slot_sanitizeIntegerOption = sanitizeIntegerOption
+	slot_sanitizePlaces = sanitizePlaces
+	slot_trim = trim
 end
-local isNan: (number)->boolean = export_isNan
-local EMPTY_COORD: Coord = export_EMPTY_COORD
-local R: any = export_R
-local isInf: (x: number) -> boolean = export_isInf
-local COORD_1: Coord = export_COORD_1
-local coordCmp: (Coord,Coord)->number = export_coordCmp
-local COORD_2: Coord = export_COORD_2
-local coordFromNumber: (number)->Coord = export_coordFromNumber
-local coordIsZero: (Coord)->boolean = export_coordIsZero
-local limbCache: any = export_limbCache
-local sanitizeFormatBudget: (number?)->number = export_sanitizeFormatBudget
-local sanitizeIntegerOption: (number?,number,number,number)->number = export_sanitizeIntegerOption
-local trim: (string)->string = export_trim
-local coordToNumber: (Coord)->number? = export_coordToNumber
-local log1pStable: (number)->number = export_log1pStable
-local coordEqual: (Coord,Coord)->boolean = export_coordEqual
-local sanitizePlaces: (number?,number)->number = export_sanitizePlaces
--- Internal module: Values
-local export_RANK2_VALUE: Value
-local export_RANK3_VALUE: Value
-local export_absTrusted: (Value)->Value
-local export_cloneValue: (x: Value) -> Value
-local export_fromNumber: (value: number) -> Value
-local export_hasHyperTrusted: (Value)->boolean
-local export_isApexValue: (any)->boolean
-local export_isApproximateTrusted: (Value)->boolean
-local export_isNestedHyperValue: (any)->boolean
-local export_isReciprocalTrusted: (Value)->boolean
-local export_makeInfinity: (sign: number) -> Value
-local export_makeNaN: () -> Value
-local export_makeOne: () -> Value
-local export_makeRawTrusted: (number,number,number,Coord?,Coord?,Coord?,number?)->Value
-local export_makeZero: () -> Value
-local export_negTrusted: (Value)->Value
-local export_normalizeValue: (Value)->Value
-local export_withApprox: (x: Value) -> Value
-local export_withApproxFrom1: (Value,Value)->Value
-local export_withApproxFrom2: (Value,Value,Value)->Value
+
+-- Values
+local slot_RANK2_VALUE: Value
+local slot_RANK3_VALUE: Value
+local slot_absTrusted: (Value)->Value
+local slot_cloneValue: (x: Value) -> Value
+local slot_fromNumber: (value: number) -> Value
+local slot_hasHyperTrusted: (Value)->boolean
+local slot_isApexValue: (any)->boolean
+local slot_isApproximateTrusted: (Value)->boolean
+local slot_isNestedHyperValue: (any)->boolean
+local slot_isReciprocalTrusted: (Value)->boolean
+local slot_k_RANK4_VALUE: Value
+local slot_k_VALUE_HALF: Value
+local slot_k_VALUE_INV_LN10: Value
+local slot_k_VALUE_LN10: Value
+local slot_k_VALUE_LOG10_2: Value
+local slot_k_VALUE_LOG2_10: Value
+local slot_k_VALUE_THIRD: Value
+local slot_k_estimatedValueBytes: (Value)->number
+local slot_k_fromScientific: (number,number)->Value
+local slot_k_validOptionalSign: (number?)->boolean
+local slot_k_withReciprocal: (Value,boolean)->Value
+local slot_makeInfinity: (sign: number) -> Value
+local slot_makeNaN: () -> Value
+local slot_makeOne: () -> Value
+local slot_makeRawTrusted: (number,number,number,Coord?,Coord?,Coord?,number?)->Value
+local slot_makeZero: () -> Value
+local slot_negTrusted: (Value)->Value
+local slot_normalizeValue: (Value)->Value
+local slot_withApprox: (x: Value) -> Value
+local slot_withApproxFrom1: (Value,Value)->Value
+local slot_withApproxFrom2: (Value,Value,Value)->Value
 do
-	local LOG10_2 = shared.LOG10_2
+	local CONTINUOUS_EPSILON = slot_CONTINUOUS_EPSILON
+	local COORD_1 = slot_COORD_1
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local INV_LN10 = slot_INV_LN10
+	local LN10 = slot_LN10
+	local LOG10_EXP_LIMIT = slot_LOG10_EXP_LIMIT
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local NESTED_HYPER_TOKEN = slot_NESTED_HYPER_TOKEN
+	local R = slot_R
+	local VALID_FLAG_MASK = slot_VALID_FLAG_MASK
+	local VALUE_MT = slot_VALUE_MT
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local coordFromNumber = slot_coordFromNumber
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local __k_LOG10_2 = slot_k_LOG10_2
+	local __k_compressionApproxFlag = slot_k_compressionApproxFlag
+	local __k_coordAddOne = slot_k_coordAddOne
+	local __k_coordSanitize = slot_k_coordSanitize
+	local LOG10_2 = __k_LOG10_2
 	local bnot = bit32.bnot
-	local compressionApproxFlag = shared.compressionApproxFlag
-	local coordAddOne = shared.coordAddOne
-	local coordSanitize = shared.coordSanitize
+	local compressionApproxFlag = __k_compressionApproxFlag
+	local coordAddOne = __k_coordAddOne
+	local coordSanitize = __k_coordSanitize
 	local function makeRawTrusted(sign: number, flags: number, mag: number, layer: Coord?, rank: Coord?, count: Coord?, phase: number?): Value
 		return (setmetatable({__ApexToken = VALUE_TOKEN,
 			Sign = if sign < 0 then -1 elseif sign > 0 then 1 else 0,
@@ -1747,66 +1780,79 @@ do
 		end
 		return makeRawTrusted(sign, bor(FLAG_RECIPROCAL, approximation), -logMag, COORD_1, EMPTY_COORD, EMPTY_COORD)
 	end
-	export_RANK2_VALUE = RANK2_VALUE
-	export_RANK3_VALUE = RANK3_VALUE
-	shared.RANK4_VALUE = RANK4_VALUE
-	shared.VALUE_HALF = VALUE_HALF
-	shared.VALUE_INV_LN10 = VALUE_INV_LN10
-	shared.VALUE_LN10 = VALUE_LN10
-	shared.VALUE_LOG10_2 = VALUE_LOG10_2
-	shared.VALUE_LOG2_10 = VALUE_LOG2_10
-	shared.VALUE_THIRD = VALUE_THIRD
-	export_absTrusted = absTrusted
-	export_cloneValue = cloneValue
-	shared.estimatedValueBytes = estimatedValueBytes
-	export_fromNumber = fromNumber
-	shared.fromScientific = fromScientific
-	export_hasHyperTrusted = hasHyperTrusted
-	export_isApexValue = isApexValue
-	export_isApproximateTrusted = isApproximateTrusted
-	export_isNestedHyperValue = isNestedHyperValue
-	export_isReciprocalTrusted = isReciprocalTrusted
-	export_makeInfinity = makeInfinity
-	export_makeNaN = makeNaN
-	export_makeOne = makeOne
-	export_makeRawTrusted = makeRawTrusted
-	export_makeZero = makeZero
-	export_negTrusted = negTrusted
-	export_normalizeValue = normalizeValue
-	shared.validOptionalSign = validOptionalSign
-	export_withApprox = withApprox
-	export_withApproxFrom1 = withApproxFrom1
-	export_withApproxFrom2 = withApproxFrom2
-	shared.withReciprocal = withReciprocal
+	slot_RANK2_VALUE = RANK2_VALUE
+	slot_RANK3_VALUE = RANK3_VALUE
+	slot_absTrusted = absTrusted
+	slot_cloneValue = cloneValue
+	slot_fromNumber = fromNumber
+	slot_hasHyperTrusted = hasHyperTrusted
+	slot_isApexValue = isApexValue
+	slot_isApproximateTrusted = isApproximateTrusted
+	slot_isNestedHyperValue = isNestedHyperValue
+	slot_isReciprocalTrusted = isReciprocalTrusted
+	slot_k_RANK4_VALUE = RANK4_VALUE
+	slot_k_VALUE_HALF = VALUE_HALF
+	slot_k_VALUE_INV_LN10 = VALUE_INV_LN10
+	slot_k_VALUE_LN10 = VALUE_LN10
+	slot_k_VALUE_LOG10_2 = VALUE_LOG10_2
+	slot_k_VALUE_LOG2_10 = VALUE_LOG2_10
+	slot_k_VALUE_THIRD = VALUE_THIRD
+	slot_k_estimatedValueBytes = estimatedValueBytes
+	slot_k_fromScientific = fromScientific
+	slot_k_validOptionalSign = validOptionalSign
+	slot_k_withReciprocal = withReciprocal
+	slot_makeInfinity = makeInfinity
+	slot_makeNaN = makeNaN
+	slot_makeOne = makeOne
+	slot_makeRawTrusted = makeRawTrusted
+	slot_makeZero = makeZero
+	slot_negTrusted = negTrusted
+	slot_normalizeValue = normalizeValue
+	slot_withApprox = withApprox
+	slot_withApproxFrom1 = withApproxFrom1
+	slot_withApproxFrom2 = withApproxFrom2
 end
-local fromNumber: (value: number) -> Value = export_fromNumber
-local makeNaN: () -> Value = export_makeNaN
-local isReciprocalTrusted: (Value)->boolean = export_isReciprocalTrusted
-local isApexValue: (any)->boolean = export_isApexValue
-local hasHyperTrusted: (Value)->boolean = export_hasHyperTrusted
-local cloneValue: (x: Value) -> Value = export_cloneValue
-local makeInfinity: (sign: number) -> Value = export_makeInfinity
-local makeRawTrusted: (number,number,number,Coord?,Coord?,Coord?,number?)->Value = export_makeRawTrusted
-local isApproximateTrusted: (Value)->boolean = export_isApproximateTrusted
-local makeZero: () -> Value = export_makeZero
-local isNestedHyperValue: (any)->boolean = export_isNestedHyperValue
-local normalizeValue: (Value)->Value = export_normalizeValue
-local withApprox: (x: Value) -> Value = export_withApprox
-local negTrusted: (Value)->Value = export_negTrusted
-local makeOne: () -> Value = export_makeOne
-local withApproxFrom1: (Value,Value)->Value = export_withApproxFrom1
-local absTrusted: (Value)->Value = export_absTrusted
-local withApproxFrom2: (Value,Value,Value)->Value = export_withApproxFrom2
-local RANK2_VALUE: Value = export_RANK2_VALUE
-local RANK3_VALUE: Value = export_RANK3_VALUE
--- Internal module: Parse
-local export_coerce: (Input)->Value
-local export_textCache: any
+
+-- Parse
+local slot_coerce: (Input)->Value
+local slot_k_parseString: (string)->Value
+local slot_textCache: any
 do
-	local SUFFIX_TO_GROUP = shared.SUFFIX_TO_GROUP
-	local coordCanonicalizeOwned = shared.coordCanonicalizeOwned
-	local coordDirect = shared.coordDirect
-	local fromScientific = shared.fromScientific
+	local COORD_1 = slot_COORD_1
+	local COORD_2 = slot_COORD_2
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local LOG10_EXP_LIMIT = slot_LOG10_EXP_LIMIT
+	local MAX_PARSE_COORD_LIMBS = slot_MAX_PARSE_COORD_LIMBS
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local MIN_NORMAL = slot_MIN_NORMAL
+	local R = slot_R
+	local VALID_FLAG_MASK = slot_VALID_FLAG_MASK
+	local VALUE_MT = slot_VALUE_MT
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local cloneValue = slot_cloneValue
+	local coordCmp = slot_coordCmp
+	local coordFromNumber = slot_coordFromNumber
+	local fromNumber = slot_fromNumber
+	local isApexValue = slot_isApexValue
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local __k_SUFFIX_TO_GROUP = slot_k_SUFFIX_TO_GROUP
+	local __k_coordCanonicalizeOwned = slot_k_coordCanonicalizeOwned
+	local __k_coordDirect = slot_k_coordDirect
+	local __k_fromScientific = slot_k_fromScientific
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeRawTrusted = slot_makeRawTrusted
+	local makeZero = slot_makeZero
+	local normalizeValue = slot_normalizeValue
+	local policy = slot_policy
+	local trim = slot_trim
+	local SUFFIX_TO_GROUP = __k_SUFFIX_TO_GROUP
+	local coordCanonicalizeOwned = __k_coordCanonicalizeOwned
+	local coordDirect = __k_coordDirect
+	local fromScientific = __k_fromScientific
 	local function parseCoordExact(text: string, dense: boolean?): Coord?
 		if text == "_" then return EMPTY_COORD end
 		if #text == 0 or sbyte(text,#text) == 44 then return nil end
@@ -2197,17 +2243,44 @@ do
 		end
 		return textCache.read(value, false)
 	end
-	export_coerce = coerce
-	shared.parseString = parseString
-	export_textCache = textCache
+	slot_coerce = coerce
+	slot_k_parseString = parseString
+	slot_textCache = textCache
 end
-local coerce: (Input)->Value = export_coerce
-local textCache: any = export_textCache
--- Internal module: Construct
+
+-- Construct
+local slot_k_scalarToCoord: (Value)->(Coord?,boolean)
 do
-	local coordCanonicalizeOwned = shared.coordCanonicalizeOwned
-	local coordPrepend = shared.coordPrepend
-	local validOptionalSign = shared.validOptionalSign
+	local COORD_2 = slot_COORD_2
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local LOG10_EXP_LIMIT = slot_LOG10_EXP_LIMIT
+	local MAX_PARSE_COORD_LIMBS = slot_MAX_PARSE_COORD_LIMBS
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local cloneValue = slot_cloneValue
+	local coerce = slot_coerce
+	local coordCmp = slot_coordCmp
+	local coordFromNumber = slot_coordFromNumber
+	local coordIsZero = slot_coordIsZero
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_coordCanonicalizeOwned = slot_k_coordCanonicalizeOwned
+	local __k_coordPrepend = slot_k_coordPrepend
+	local __k_validOptionalSign = slot_k_validOptionalSign
+	local limbCache = slot_limbCache
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeRawTrusted = slot_makeRawTrusted
+	local normalizeValue = slot_normalizeValue
+	local policy = slot_policy
+	local coordCanonicalizeOwned = __k_coordCanonicalizeOwned
+	local coordPrepend = __k_coordPrepend
+	local validOptionalSign = __k_validOptionalSign
 	function ApexNum.fromLayer(layer: number, magnitude: number, sign: number?): Value
 		if not validOptionalSign(sign) or isNan(layer) or layer < 0 or layer ~= floor(layer) or isInf(layer)
 			or isNan(magnitude) or magnitude < 0 then
@@ -2338,11 +2411,27 @@ do
 		if isNan(mag) or mag <= 0 then return makeNaN() end
 		return normalizeValue(makeRawTrusted(sign or 1, FLAG_APPROXIMATE, mag, layer, rank, count, phase))
 	end
-	shared.scalarToCoord = scalarToCoord
+	slot_k_scalarToCoord = scalarToCoord
 end
--- Internal module: Inspect
+
+-- Inspect
 do
-	local estimatedValueBytes = shared.estimatedValueBytes
+	local NESTED_HYPER_TOKEN = slot_NESTED_HYPER_TOKEN
+	local R = slot_R
+	local VALUE_MT = slot_VALUE_MT
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local cloneValue = slot_cloneValue
+	local coerce = slot_coerce
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApexValue = slot_isApexValue
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isNestedHyperValue = slot_isNestedHyperValue
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_estimatedValueBytes = slot_k_estimatedValueBytes
+	local estimatedValueBytes = __k_estimatedValueBytes
 	-- Predicates / table storage ----------------------------------------------------
 
 	function ApexNum.isApexNum(value: any): boolean
@@ -2462,13 +2551,31 @@ do
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 		return #x.Layer + #x.Rank + #x.Count
 	end
+
 end
--- Internal module: Compare
-local export_absCmp: (Value,Value)->number
-local export_cmpTrusted: (Value,Value)->number
-local export_sameAbsCore: (Value,Value)->boolean
-local export_sameCore: (Value,Value)->boolean
+
+-- Compare
+local slot_absCmp: (Value,Value)->number
+local slot_cmpTrusted: (Value,Value)->number
+local slot_k_coreCmp: (Value,Value)->number
+local slot_sameAbsCore: (Value,Value)->boolean
+local slot_sameCore: (Value,Value)->boolean
 do
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local MAX_NATIVE_EXP = slot_MAX_NATIVE_EXP
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local absTrusted = slot_absTrusted
+	local cloneValue = slot_cloneValue
+	local coerce = slot_coerce
+	local coordCmp = slot_coordCmp
+	local fromNumber = slot_fromNumber
+	local isApexValue = slot_isApexValue
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local makeNaN = slot_makeNaN
+	local negTrusted = slot_negTrusted
 	local function coreCmp(a: Value, b: Value): number
 		-- Infinity is a numeric terminal value, not an ordinary direct-magnitude
 		-- member of the hierarchy. It must dominate every finite absolute value.
@@ -2601,23 +2708,50 @@ do
 		if isApexValue(value) then return negTrusted(value :: Value) end
 		return negTrusted(coerce(value))
 	end
-	export_absCmp = absCmp
-	export_cmpTrusted = cmpTrusted
-	shared.coreCmp = coreCmp
-	export_sameAbsCore = sameAbsCore
-	export_sameCore = sameCore
+	slot_absCmp = absCmp
+	slot_cmpTrusted = cmpTrusted
+	slot_k_coreCmp = coreCmp
+	slot_sameAbsCore = sameAbsCore
+	slot_sameCore = sameCore
 end
-local absCmp: (Value,Value)->number = export_absCmp
-local sameAbsCore: (Value,Value)->boolean = export_sameAbsCore
-local cmpTrusted: (Value,Value)->number = export_cmpTrusted
-local sameCore: (Value,Value)->boolean = export_sameCore
--- Internal module: Logarithms
-local export_log10AbsTrusted: (Value)->Value
-local export_recipTrustedValue: (Value)->Value
-local export_toFiniteNumberOrNil: (Value)->number?
+
+-- Logarithms
+local slot_k_nativeScientificParts: (number)->(number,number)
+local slot_log10AbsTrusted: (Value)->Value
+local slot_recipTrustedValue: (Value)->Value
+local slot_toFiniteNumberOrNil: (Value)->number?
 do
-	local coordSubOne = shared.coordSubOne
-	local withReciprocal = shared.withReciprocal
+	local COORD_1 = slot_COORD_1
+	local COORD_2 = slot_COORD_2
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local MAX_NATIVE_EXP = slot_MAX_NATIVE_EXP
+	local MIN_NORMAL = slot_MIN_NORMAL
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local coerce = slot_coerce
+	local coordCmp = slot_coordCmp
+	local coordIsZero = slot_coordIsZero
+	local coordToNumber = slot_coordToNumber
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApexValue = slot_isApexValue
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_coordSubOne = slot_k_coordSubOne
+	local __k_withReciprocal = slot_k_withReciprocal
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeRawTrusted = slot_makeRawTrusted
+	local makeZero = slot_makeZero
+	local negTrusted = slot_negTrusted
+	local normalizeValue = slot_normalizeValue
+	local withApprox = slot_withApprox
+	local coordSubOne = __k_coordSubOne
+	local withReciprocal = __k_withReciprocal
 	local function recipTrustedValue(x: Value): Value
 		if isNan(x.Mag) then return makeNaN() end
 		if x.Sign == 0 then return makeInfinity(1) end
@@ -2788,25 +2922,73 @@ do
 		if reciprocal then return negTrusted(out) end
 		return out
 	end
-	export_log10AbsTrusted = log10AbsTrusted
-	shared.nativeScientificParts = nativeScientificParts
-	export_recipTrustedValue = recipTrustedValue
-	export_toFiniteNumberOrNil = toFiniteNumberOrNil
+	slot_k_nativeScientificParts = nativeScientificParts
+	slot_log10AbsTrusted = log10AbsTrusted
+	slot_recipTrustedValue = recipTrustedValue
+	slot_toFiniteNumberOrNil = toFiniteNumberOrNil
 end
-local toFiniteNumberOrNil: (Value)->number? = export_toFiniteNumberOrNil
-local log10AbsTrusted: (Value)->Value = export_log10AbsTrusted
-local recipTrustedValue: (Value)->Value = export_recipTrustedValue
--- Internal module: Arithmetic
-local export_addTrusted: (Value,Value,boolean)->Value
-local export_boxResult: (number)->Value
-local export_mulTrusted: (Value,Value)->Value
+
+-- Arithmetic
+local slot_addTrusted: (Value,Value,boolean)->Value
+local slot_boxResult: (number)->Value
+local slot_k_applyResultSign: (Value,number)->Value
+local slot_k_divTrusted: (Value,Value)->Value
+local slot_k_exactProduct: (number,number)->boolean
+local slot_k_oddSignificand: (number)->number
+local slot_k_pow10NativeValue: (number)->Value
+local slot_k_pow10TrustedValue: (Value)->Value
+local slot_k_roundedBox: (number)->Value
+local slot_mulTrusted: (Value,Value)->Value
 do
-	local ADDITION_CUTOFF = shared.ADDITION_CUTOFF
-	local VALUE_LN10 = shared.VALUE_LN10
-	local coordAddOne = shared.coordAddOne
-	local coreCmp = shared.coreCmp
-	local expMinusOne = shared.expMinusOne
-	local withReciprocal = shared.withReciprocal
+	local COORD_1 = slot_COORD_1
+	local COORD_2 = slot_COORD_2
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local LN10 = slot_LN10
+	local MIN_NORMAL = slot_MIN_NORMAL
+	local VALUE_MT = slot_VALUE_MT
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local absCmp = slot_absCmp
+	local cloneValue = slot_cloneValue
+	local coerce = slot_coerce
+	local coordCmp = slot_coordCmp
+	local coordIsZero = slot_coordIsZero
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApexValue = slot_isApexValue
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_ADDITION_CUTOFF = slot_k_ADDITION_CUTOFF
+	local __k_VALUE_LN10 = slot_k_VALUE_LN10
+	local __k_coordAddOne = slot_k_coordAddOne
+	local __k_coreCmp = slot_k_coreCmp
+	local __k_expMinusOne = slot_k_expMinusOne
+	local __k_withReciprocal = slot_k_withReciprocal
+	local log10AbsTrusted = slot_log10AbsTrusted
+	local log1pStable = slot_log1pStable
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeOne = slot_makeOne
+	local makeRawTrusted = slot_makeRawTrusted
+	local makeZero = slot_makeZero
+	local negTrusted = slot_negTrusted
+	local normalizeValue = slot_normalizeValue
+	local recipTrustedValue = slot_recipTrustedValue
+	local sameAbsCore = slot_sameAbsCore
+	local toFiniteNumberOrNil = slot_toFiniteNumberOrNil
+	local withApprox = slot_withApprox
+	local withApproxFrom1 = slot_withApproxFrom1
+	local withApproxFrom2 = slot_withApproxFrom2
+	local ADDITION_CUTOFF = __k_ADDITION_CUTOFF
+	local VALUE_LN10 = __k_VALUE_LN10
+	local coordAddOne = __k_coordAddOne
+	local coreCmp = __k_coreCmp
+	local expMinusOne = __k_expMinusOne
+	local withReciprocal = __k_withReciprocal
 	type mulTrustedFn = (Value, Value) -> Value
 	local mulTrusted: mulTrustedFn
 	type divTrustedFn = (Value, Value) -> Value
@@ -3022,17 +3204,17 @@ do
 
 	-- A dyadic product is exact iff its normalized odd significand fits 53 bits
 	-- and its low bit survives subnormal rounding. Only used on normal outputs.
+	local function oddSignificand(v: number): number
+		local m = math.frexp(abs(v))*9007199254740992
+		local lo = m%4294967296
+		if lo == 0 then return bit32.rshift(m/4294967296,bit32.countrz(m/4294967296)) end
+		return m / 2^bit32.countrz(lo)
+	end
 	local function exactProduct(a: number,b: number): boolean
 		if a == 0 or b == 0 or abs(a) == 1 or abs(b) == 1 then return true end
 		local x,y = abs(a),abs(b)
 		if x*y <= 9007199254740991 and x == math.floor(x) and y == math.floor(y) then return true end
-		local function odd(v: number): number
-			local m = math.frexp(v)*9007199254740992
-			local lo = m%4294967296
-			if lo == 0 then return bit32.rshift(m/4294967296,bit32.countrz(m/4294967296)) end
-			return m / 2^bit32.countrz(lo)
-		end
-		return odd(x)*odd(y) < 9007199254740992
+		return oddSignificand(x)*oddSignificand(y) < 9007199254740992
 	end
 	local function addTrusted(x: Value, y: Value, negateY: boolean): Value
 		local xm = x.Mag
@@ -3313,22 +3495,34 @@ do
 		end
 		return divTrusted(coerce(a),coerce(b))
 	end
-	export_addTrusted = addTrusted
-	shared.applyResultSign = applyResultSign
-	export_boxResult = boxResult
-	shared.roundedBox = roundedBox
-	shared.exactProduct = exactProduct
-	shared.divTrusted = divTrusted
-	export_mulTrusted = mulTrusted
-	shared.pow10NativeValue = pow10NativeValue
-	shared.pow10TrustedValue = pow10TrustedValue
+	slot_addTrusted = addTrusted
+	slot_boxResult = boxResult
+	slot_k_applyResultSign = applyResultSign
+	slot_k_divTrusted = divTrusted
+	slot_k_exactProduct = exactProduct
+	slot_k_oddSignificand = oddSignificand
+	slot_k_pow10NativeValue = pow10NativeValue
+	slot_k_pow10TrustedValue = pow10TrustedValue
+	slot_k_roundedBox = roundedBox
+	slot_mulTrusted = mulTrusted
 end
-local addTrusted: (Value,Value,boolean)->Value = export_addTrusted
-local mulTrusted: (Value,Value)->Value = export_mulTrusted
-local boxResult: (number)->Value = export_boxResult
--- Internal module: Integers
-local export_isIntegerTrusted: (Value)->boolean
+
+-- Integers
+local slot_isIntegerTrusted: (Value)->boolean
+local slot_k_parityTrusted: (Value)->number?
 do
+	local COORD_1 = slot_COORD_1
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local coerce = slot_coerce
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApexValue = slot_isApexValue
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local toFiniteNumberOrNil = slot_toFiniteNumberOrNil
 	local function isIntegerTrusted(x: Value): boolean
 		if isApproximateTrusted(x) and #x.Rank == 0 then return false end
 		if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD then return x.Mag < HUGE and x.Mag == math.floor(x.Mag) end
@@ -3415,25 +3609,81 @@ do
 		local x = if isApexValue(value) then value :: Value else coerce(value)
 		return parityTrusted(x) == 1
 	end
-	export_isIntegerTrusted = isIntegerTrusted
-	shared.parityTrusted = parityTrusted
+	slot_isIntegerTrusted = isIntegerTrusted
+	slot_k_parityTrusted = parityTrusted
 end
-local isIntegerTrusted: (Value)->boolean = export_isIntegerTrusted
--- Internal module: Powers
-local export_powNativeExponentTrusted: (Value,number)->Value
+
+-- Powers
+local slot_k_powTrusted: (Value,Value)->Value
+local slot_powNativeExponentTrusted: (Value,number)->Value
 do
-	local LOG10_2 = shared.LOG10_2
-	local VALUE_HALF = shared.VALUE_HALF
-	local VALUE_INV_LN10 = shared.VALUE_INV_LN10
-	local VALUE_LOG10_2 = shared.VALUE_LOG10_2
-	local VALUE_LOG2_10 = shared.VALUE_LOG2_10
-	local VALUE_THIRD = shared.VALUE_THIRD
-	local applyResultSign = shared.applyResultSign
-	local divTrusted = shared.divTrusted
-	local expMinusOne = shared.expMinusOne
-	local parityTrusted = shared.parityTrusted
-	local pow10NativeValue = shared.pow10NativeValue
-	local pow10TrustedValue = shared.pow10TrustedValue
+	local COORD_1 = slot_COORD_1
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local FLOAT_EPSILON = slot_FLOAT_EPSILON
+	local INV_LN10 = slot_INV_LN10
+	local LN10 = slot_LN10
+	local LOG10_EXP_LIMIT = slot_LOG10_EXP_LIMIT
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local MIN_NORMAL = slot_MIN_NORMAL
+	local RANK2_VALUE = slot_RANK2_VALUE
+	local RANK3_VALUE = slot_RANK3_VALUE
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local absCmp = slot_absCmp
+	local absTrusted = slot_absTrusted
+	local addTrusted = slot_addTrusted
+	local boxResult = slot_boxResult
+	local cloneValue = slot_cloneValue
+	local cmpTrusted = slot_cmpTrusted
+	local coerce = slot_coerce
+	local fromNumber = slot_fromNumber
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isIntegerTrusted = slot_isIntegerTrusted
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_LOG10_2 = slot_k_LOG10_2
+	local __k_VALUE_HALF = slot_k_VALUE_HALF
+	local __k_VALUE_INV_LN10 = slot_k_VALUE_INV_LN10
+	local __k_VALUE_LOG10_2 = slot_k_VALUE_LOG10_2
+	local __k_VALUE_LOG2_10 = slot_k_VALUE_LOG2_10
+	local __k_VALUE_THIRD = slot_k_VALUE_THIRD
+	local __k_applyResultSign = slot_k_applyResultSign
+	local __k_divTrusted = slot_k_divTrusted
+	local __k_expMinusOne = slot_k_expMinusOne
+	local __k_parityTrusted = slot_k_parityTrusted
+	local __k_pow10NativeValue = slot_k_pow10NativeValue
+	local __k_pow10TrustedValue = slot_k_pow10TrustedValue
+	local log10AbsTrusted = slot_log10AbsTrusted
+	local log1pStable = slot_log1pStable
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeOne = slot_makeOne
+	local makeRawTrusted = slot_makeRawTrusted
+	local makeZero = slot_makeZero
+	local mulTrusted = slot_mulTrusted
+	local negTrusted = slot_negTrusted
+	local recipTrustedValue = slot_recipTrustedValue
+	local sameAbsCore = slot_sameAbsCore
+	local sameCore = slot_sameCore
+	local toFiniteNumberOrNil = slot_toFiniteNumberOrNil
+	local withApprox = slot_withApprox
+	local withApproxFrom1 = slot_withApproxFrom1
+	local withApproxFrom2 = slot_withApproxFrom2
+	local LOG10_2 = __k_LOG10_2
+	local VALUE_HALF = __k_VALUE_HALF
+	local VALUE_INV_LN10 = __k_VALUE_INV_LN10
+	local VALUE_LOG10_2 = __k_VALUE_LOG10_2
+	local VALUE_LOG2_10 = __k_VALUE_LOG2_10
+	local VALUE_THIRD = __k_VALUE_THIRD
+	local applyResultSign = __k_applyResultSign
+	local divTrusted = __k_divTrusted
+	local expMinusOne = __k_expMinusOne
+	local parityTrusted = __k_parityTrusted
+	local pow10NativeValue = __k_pow10NativeValue
+	local pow10TrustedValue = __k_pow10TrustedValue
 	-- Keep a square or cube in registers only when the intermediate is exactly representable as a plain value.
 	local function smallPower(a: Value, p: number): Value?
 		if (p == 2 or p == 3) and a.Flags == 0 and a.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD then
@@ -4332,16 +4582,54 @@ do
 
 		return ApexNum.sqrt(ApexNum.add(ApexNum.square(x), ApexNum.square(y)))
 	end
-	export_powNativeExponentTrusted = powNativeExponentTrusted
-	shared.powTrusted = powTrusted
+	slot_k_powTrusted = powTrusted
+	slot_powNativeExponentTrusted = powNativeExponentTrusted
 end
-local powNativeExponentTrusted: (Value,number)->Value = export_powNativeExponentTrusted
--- Internal module: Special
+
+-- Special
 do
-	local MAX_EXPLICIT_ITERATIONS = shared.MAX_EXPLICIT_ITERATIONS
-	local coordAddSmall = shared.coordAddSmall
-	local coordSubSmall = shared.coordSubSmall
-	local pow10NativeValue = shared.pow10NativeValue
+	local COORD_2 = slot_COORD_2
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local INV_LN10 = slot_INV_LN10
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local MIN_NORMAL = slot_MIN_NORMAL
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local absTrusted = slot_absTrusted
+	local boxResult = slot_boxResult
+	local cloneValue = slot_cloneValue
+	local coerce = slot_coerce
+	local coordCmp = slot_coordCmp
+	local coordIsZero = slot_coordIsZero
+	local coordToNumber = slot_coordToNumber
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApexValue = slot_isApexValue
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isIntegerTrusted = slot_isIntegerTrusted
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_MAX_EXPLICIT_ITERATIONS = slot_k_MAX_EXPLICIT_ITERATIONS
+	local __k_coordAddSmall = slot_k_coordAddSmall
+	local __k_coordSubSmall = slot_k_coordSubSmall
+	local __k_pow10NativeValue = slot_k_pow10NativeValue
+	local log1pStable = slot_log1pStable
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeOne = slot_makeOne
+	local makeRawTrusted = slot_makeRawTrusted
+	local makeZero = slot_makeZero
+	local negTrusted = slot_negTrusted
+	local normalizeValue = slot_normalizeValue
+	local toFiniteNumberOrNil = slot_toFiniteNumberOrNil
+	local withApprox = slot_withApprox
+	local withApproxFrom1 = slot_withApproxFrom1
+	local MAX_EXPLICIT_ITERATIONS = __k_MAX_EXPLICIT_ITERATIONS
+	local coordAddSmall = __k_coordAddSmall
+	local coordSubSmall = __k_coordSubSmall
+	local pow10NativeValue = __k_pow10NativeValue
 	local LANCZOS_COEFFS = {
 		0.99999999999980993,
 		676.5203681218851,
@@ -4807,20 +5095,77 @@ do
 		if isNan(x.Mag) then return 0 / 0 end
 		return x.Sign
 	end
+
 end
--- Internal module: Hyper
+
+-- Hyper
+local slot_k_continuousArrowTrusted: (Value,Value,Value,number)->Value
+local slot_k_integerArrowTrusted: (Value,Value,Value)->Value
+local slot_k_smallTower: (number,number)->number?
 do
-	local MAX_CONTINUOUS_EXPLICIT_STEPS = shared.MAX_CONTINUOUS_EXPLICIT_STEPS
-	local MAX_CONTINUOUS_RANK = shared.MAX_CONTINUOUS_RANK
-	local MAX_EXPLICIT_ITERATIONS = shared.MAX_EXPLICIT_ITERATIONS
-	local RANK4_VALUE = shared.RANK4_VALUE
-	local SMALL_COORDS = shared.SMALL_COORDS
-	local coordAddSmall = shared.coordAddSmall
-	local coordPrepend = shared.coordPrepend
-	local coordSubOne = shared.coordSubOne
-	local coordSubSmall = shared.coordSubSmall
-	local powTrusted = shared.powTrusted
-	local scalarToCoord = shared.scalarToCoord
+	local CONTINUOUS_EPSILON = slot_CONTINUOUS_EPSILON
+	local COORD_2 = slot_COORD_2
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local LOG10_EXP_LIMIT = slot_LOG10_EXP_LIMIT
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local NESTED_HYPER_TOKEN = slot_NESTED_HYPER_TOKEN
+	local R = slot_R
+	local RANK2_VALUE = slot_RANK2_VALUE
+	local RANK3_VALUE = slot_RANK3_VALUE
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local addTrusted = slot_addTrusted
+	local cloneValue = slot_cloneValue
+	local coerce = slot_coerce
+	local coordCmp = slot_coordCmp
+	local coordFromNumber = slot_coordFromNumber
+	local coordIsZero = slot_coordIsZero
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isIntegerTrusted = slot_isIntegerTrusted
+	local isNan = slot_isNan
+	local isNestedHyperValue = slot_isNestedHyperValue
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_MAX_CONTINUOUS_EXPLICIT_STEPS = slot_k_MAX_CONTINUOUS_EXPLICIT_STEPS
+	local __k_MAX_CONTINUOUS_RANK = slot_k_MAX_CONTINUOUS_RANK
+	local __k_MAX_EXPLICIT_ITERATIONS = slot_k_MAX_EXPLICIT_ITERATIONS
+	local __k_RANK4_VALUE = slot_k_RANK4_VALUE
+	local __k_SMALL_COORDS = slot_k_SMALL_COORDS
+	local __k_coordAddSmall = slot_k_coordAddSmall
+	local __k_coordPrepend = slot_k_coordPrepend
+	local __k_coordSubOne = slot_k_coordSubOne
+	local __k_coordSubSmall = slot_k_coordSubSmall
+	local __k_powTrusted = slot_k_powTrusted
+	local __k_scalarToCoord = slot_k_scalarToCoord
+	local limbCache = slot_limbCache
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeOne = slot_makeOne
+	local makeRawTrusted = slot_makeRawTrusted
+	local makeZero = slot_makeZero
+	local mulTrusted = slot_mulTrusted
+	local normalizeValue = slot_normalizeValue
+	local policy = slot_policy
+	local powNativeExponentTrusted = slot_powNativeExponentTrusted
+	local sameCore = slot_sameCore
+	local toFiniteNumberOrNil = slot_toFiniteNumberOrNil
+	local withApprox = slot_withApprox
+	local withApproxFrom1 = slot_withApproxFrom1
+	local withApproxFrom2 = slot_withApproxFrom2
+	local MAX_CONTINUOUS_EXPLICIT_STEPS = __k_MAX_CONTINUOUS_EXPLICIT_STEPS
+	local MAX_CONTINUOUS_RANK = __k_MAX_CONTINUOUS_RANK
+	local MAX_EXPLICIT_ITERATIONS = __k_MAX_EXPLICIT_ITERATIONS
+	local RANK4_VALUE = __k_RANK4_VALUE
+	local SMALL_COORDS = __k_SMALL_COORDS
+	local coordAddSmall = __k_coordAddSmall
+	local coordPrepend = __k_coordPrepend
+	local coordSubOne = __k_coordSubOne
+	local coordSubSmall = __k_coordSubSmall
+	local powTrusted = __k_powTrusted
+	local scalarToCoord = __k_scalarToCoord
 	local function splitNativeHeight(h: Value): (number?, number?, number?)
 		if isNan(h.Mag) or h.Mag == HUGE or h.Sign < 0 then return nil, nil, nil end
 		if h.Sign == 0 then return 0, 0, 0 end
@@ -4870,6 +5215,7 @@ do
 				heightCoord = coordPrepend(heightValue.Mag, heightValue.Layer)
 				approx = true
 			end
+			if heightCoord == nil then return makeNaN() end
 			count, heightApprox = coordSubOne(heightCoord)
 			heightApprox = heightApprox or approx
 			phase = phase or 0
@@ -5299,14 +5645,39 @@ do
 		local out = normalizeValue(makeRawTrusted(x.Sign, x.Flags, x.Mag, layer, EMPTY_COORD, EMPTY_COORD))
 		return if approximate then withApprox(out) else out
 	end
-	shared.continuousArrowTrusted = continuousArrowTrusted
-	shared.integerArrowTrusted = integerArrowTrusted
-	shared.smallTower = smallTower
+	slot_k_continuousArrowTrusted = continuousArrowTrusted
+	slot_k_integerArrowTrusted = integerArrowTrusted
+	slot_k_smallTower = smallTower
 end
--- Internal module: Strings
+
+-- Strings
+local slot_k_FIRST_SUFFIXES: {string}
+local slot_k_G_FORMATS: {string}
+local slot_k_SUFFIX_CACHE: {[number]: string}
+local slot_k_formatNestedExpression: (NestedHyper,number)->string
+local slot_k_generatedSuffix: (number)->string?
 do
-	local SUFFIX_TO_GROUP = shared.SUFFIX_TO_GROUP
-	local parseString = shared.parseString
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local coerce = slot_coerce
+	local coordEqual = slot_coordEqual
+	local fromNumber = slot_fromNumber
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isNestedHyperValue = slot_isNestedHyperValue
+	local __k_SUFFIX_TO_GROUP = slot_k_SUFFIX_TO_GROUP
+	local __k_parseString = slot_k_parseString
+	local limbCache = slot_limbCache
+	local sameCore = slot_sameCore
+	local sanitizeFormatBudget = slot_sanitizeFormatBudget
+	local sanitizeIntegerOption = slot_sanitizeIntegerOption
+	local sanitizePlaces = slot_sanitizePlaces
+	local toFiniteNumberOrNil = slot_toFiniteNumberOrNil
+	local trim = slot_trim
+	local SUFFIX_TO_GROUP = __k_SUFFIX_TO_GROUP
+	local parseString = __k_parseString
 	-- Formatting / exact string round-trip ------------------------------------------
 	--
 	-- There are two intentionally separate string surfaces:
@@ -5633,17 +6004,42 @@ do
 		end
 		return R.storage(value)
 	end
-	shared.FIRST_SUFFIXES = FIRST_SUFFIXES
-	shared.G_FORMATS = G_FORMATS
-	shared.SUFFIX_CACHE = SUFFIX_CACHE
-	shared.formatNestedExpression = formatNestedExpression
-	shared.generatedSuffix = generatedSuffix
+	slot_k_FIRST_SUFFIXES = FIRST_SUFFIXES
+	slot_k_G_FORMATS = G_FORMATS
+	slot_k_SUFFIX_CACHE = SUFFIX_CACHE
+	slot_k_formatNestedExpression = formatNestedExpression
+	slot_k_generatedSuffix = generatedSuffix
 end
--- Internal module: Display
+
+-- Display
+local slot_k_commaInteger: (number)->string
+local slot_k_compactIntegerForMeta: (number,number)->string
+local slot_k_formatHyperCompactTrusted: (Value,number,number)->string
+local slot_k_limbSummary: (string,Coord,number)->string
+local slot_k_minimumMantissaChars: (number)->number
 do
-	local G_FORMATS = shared.G_FORMATS
-	local generatedSuffix = shared.generatedSuffix
-	local nativeScientificParts = shared.nativeScientificParts
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local FLOAT_EPSILON = slot_FLOAT_EPSILON
+	local LN10 = slot_LN10
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local coerce = slot_coerce
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isNestedHyperValue = slot_isNestedHyperValue
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_G_FORMATS = slot_k_G_FORMATS
+	local __k_generatedSuffix = slot_k_generatedSuffix
+	local __k_nativeScientificParts = slot_k_nativeScientificParts
+	local sanitizeFormatBudget = slot_sanitizeFormatBudget
+	local sanitizeIntegerOption = slot_sanitizeIntegerOption
+	local sanitizePlaces = slot_sanitizePlaces
+	local toFiniteNumberOrNil = slot_toFiniteNumberOrNil
+	local G_FORMATS = __k_G_FORMATS
+	local generatedSuffix = __k_generatedSuffix
+	local nativeScientificParts = __k_nativeScientificParts
 	local function commaInteger(n: number): string
 		local negative = n < 0
 		local an = abs(n)
@@ -5996,25 +6392,58 @@ do
 	end
 
 	-- Display suffixes never enter the parser's reverse lookup.
-	shared.commaInteger = commaInteger
-	shared.compactIntegerForMeta = compactIntegerForMeta
-	shared.formatHyperCompactTrusted = formatHyperCompactTrusted
-	shared.limbSummary = limbSummary
-	shared.minimumMantissaChars = minimumMantissaChars
+	slot_k_commaInteger = commaInteger
+	slot_k_compactIntegerForMeta = compactIntegerForMeta
+	slot_k_formatHyperCompactTrusted = formatHyperCompactTrusted
+	slot_k_limbSummary = limbSummary
+	slot_k_minimumMantissaChars = minimumMantissaChars
 end
--- Internal module: Format
+
+-- Format
 do
-	local FIRST_SUFFIXES = shared.FIRST_SUFFIXES
-	local G_FORMATS = shared.G_FORMATS
-	local SMALL_COORDS = shared.SMALL_COORDS
-	local SUFFIX_CACHE = shared.SUFFIX_CACHE
-	local commaInteger = shared.commaInteger
-	local compactIntegerForMeta = shared.compactIntegerForMeta
-	local dynamicCoords = shared.dynamicCoords
-	local formatHyperCompactTrusted = shared.formatHyperCompactTrusted
-	local generatedSuffix = shared.generatedSuffix
-	local limbSummary = shared.limbSummary
-	local minimumMantissaChars = shared.minimumMantissaChars
+	local COORD_1 = slot_COORD_1
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLOAT_EPSILON = slot_FLOAT_EPSILON
+	local LN10 = slot_LN10
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local coerce = slot_coerce
+	local fromNumber = slot_fromNumber
+	local isApexValue = slot_isApexValue
+	local isNestedHyperValue = slot_isNestedHyperValue
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_FIRST_SUFFIXES = slot_k_FIRST_SUFFIXES
+	local __k_G_FORMATS = slot_k_G_FORMATS
+	local __k_SMALL_COORDS = slot_k_SMALL_COORDS
+	local __k_SUFFIX_CACHE = slot_k_SUFFIX_CACHE
+	local __k_commaInteger = slot_k_commaInteger
+	local __k_compactIntegerForMeta = slot_k_compactIntegerForMeta
+	local __k_dynamicCoords = slot_k_dynamicCoords
+	local __k_formatHyperCompactTrusted = slot_k_formatHyperCompactTrusted
+	local __k_generatedSuffix = slot_k_generatedSuffix
+	local __k_limbSummary = slot_k_limbSummary
+	local __k_minimumMantissaChars = slot_k_minimumMantissaChars
+	local limbCache = slot_limbCache
+	local makeNaN = slot_makeNaN
+	local policy = slot_policy
+	local sanitizeFormatBudget = slot_sanitizeFormatBudget
+	local sanitizePlaces = slot_sanitizePlaces
+	local textCache = slot_textCache
+	local toFiniteNumberOrNil = slot_toFiniteNumberOrNil
+	local trim = slot_trim
+	local FIRST_SUFFIXES = __k_FIRST_SUFFIXES
+	local G_FORMATS = __k_G_FORMATS
+	local SMALL_COORDS = __k_SMALL_COORDS
+	local SUFFIX_CACHE = __k_SUFFIX_CACHE
+	local commaInteger = __k_commaInteger
+	local compactIntegerForMeta = __k_compactIntegerForMeta
+	local dynamicCoords = __k_dynamicCoords
+	local formatHyperCompactTrusted = __k_formatHyperCompactTrusted
+	local generatedSuffix = __k_generatedSuffix
+	local limbSummary = __k_limbSummary
+	local minimumMantissaChars = __k_minimumMantissaChars
 	do
 		local metric = {[-10]="q",[-9]="r",[-8]="y",[-7]="z",[-6]="a",[-5]="f",[-4]="p",[-3]="n",[-2]="u",[-1]="m",[0]="","k","M","G","T","P","E","Z","Y","R","Q"}
 		local names = {" thousand"," million"," billion"," trillion"," quadrillion"," quintillion"," sextillion"," septillion"," octillion"," nonillion"," decillion"}
@@ -6579,12 +7008,52 @@ do
 			return narrow(prefix,exponent,budget)
 		end
 
-		local styles = {"beaf","depth","standard","compact","suffix","scientific","engineering","exponent","comma","layer","hyper","limb","raw","exact","hud","extended","hybrid","alphabetic","metric","words"}
+		local superscript={[0]="⁰","¹","²","³","⁴","⁵","⁶","⁷","⁸","⁹"}
+		local function scientificParts(value: any,p: number?,budget: number): (string?,string?,string)
+			local text=ApexNum.formatScientific(value,p,max(32,budget))
+			local coefficient,exponent=string.match(text,"^([%-]?[%d%.]+)[eE]([%+%-]?%d+)$")
+			return coefficient,exponent,text
+		end
+		local function unicodeFormat(value: any,p: number?,width: number?): string
+			local budget=sanitizeFormatBudget(width or 32)
+			local coefficient,exponent,text=scientificParts(value,p,budget)
+			if coefficient and exponent then
+				local out=table.create(#exponent)
+				for i=1,#exponent do
+					local digit=sbyte(exponent,i)
+					out[i]=if digit==45 then "⁻" elseif digit==43 then "⁺" else superscript[digit-48]
+				end
+				local result=coefficient.." × 10"..table.concat(out)
+				if #result<=budget then return result end
+			end
+			return if #text<=budget then text else ApexNum.formatScientific(value,p,budget)
+		end
+		local function compactExponentFormat(value: any,p: number?,width: number?): string
+			local budget=sanitizeFormatBudget(width or 16)
+			local coefficient,exponent,text=scientificParts(value,p,budget)
+			local e=if exponent then tonumber_(exponent) else nil
+			if coefficient and e and abs(e)>=1000 and abs(e)<=MAX_SAFE_INTEGER then
+				local group=floor(log10(abs(e))/3)
+				local unit=FIRST_SUFFIXES[group]
+				if unit then
+					local mantissa=abs(e)/10^(3*group)
+					local digits=sanitizePlaces(p,4)
+					local term=R.coefficient(mantissa,digits)
+					if (tonumber_(term) or 0)>=1000 then group+=1;unit=FIRST_SUFFIXES[group];term="1" end
+					if unit then
+						local result=coefficient.."e"..(if e<0 then "-" else "")..term..unit
+						if #result<=budget then return result end
+					end
+				end
+			end
+			return if #text<=budget then text else ApexNum.formatScientific(value,p,budget)
+		end
+		local styles = {"beaf","depth","standard","compact","suffix","scientific","engineering","exponent","comma","layer","hyper","limb","raw","exact","hud","extended","hybrid","alphabetic","metric","words","unicode","compactExponent"}
 		local modern = {hud=true,extended=true,hybrid=true,alphabetic=true,metric=true,words=true}
 		local renderers = {
 			standard=ApexNum.formatStandard, compact=ApexNum.formatStandard, suffix=ApexNum.formatSuffix,
 			scientific=ApexNum.formatScientific, engineering=ApexNum.formatEngineering, exponent=ApexNum.formatExponent,
-			comma=ApexNum.formatComma, layer=ApexNum.formatLayer, hyper=ApexNum.formatHyper,
+			comma=ApexNum.formatComma, layer=ApexNum.formatLayer, hyper=ApexNum.formatHyper, unicode=unicodeFormat, compactExponent=compactExponentFormat,
 			beaf=function(v,p,b) return R.beafFormat(v,b,p) end, raw=ApexNum.toString, exact=ApexNum.toString,
 			depth=function(v,p,b) return ApexNum.formatDepth(v,b) end,
 			limb=function(v,p,b) return ApexNum.formatLimb(v,b) end,
@@ -6592,7 +7061,8 @@ do
 		local function resolve(style: any): string
 			if type(style) ~= "string" then return ApexNum.DEFAULT_FORMAT end
 			if renderers[style] or modern[style] then return style end
-			return slower(style)
+			local lower=slower(style)
+			return if lower=="compactexponent" then "compactExponent" else lower
 		end
 		local function budgetFor(style: string, maxChars: number?): number
 			if style == "words" and maxChars == nil then return 24 end
@@ -6606,38 +7076,57 @@ do
 			return render(value,"hud",precision(places),sanitizeFormatBudget(maxChars))
 		end
 		function ApexNum.format(value: any, places: number?, style: FormatStyle?, maxChars: number?): string
+			local effective=if style==nil then ApexNum.DEFAULT_FORMAT elseif style=="standard" then "standard" else resolve(style)
 			if type(value) == "string" and sbyte(value,1) == 65 and (ssub(value,1,4) == "AX1;" or ssub(value,1,4) == "AX2;" or ssub(value,1,4) == "AX3;") then value = ApexNum.fromString(value) end
-			if type(value) == "table" and not value.__ApexToken and value.Op and (ApexNum :: any).Adaptive.isExpression(value) then return if style == "raw" or style == "exact" then ApexNum.toString(value) else (ApexNum :: any).Adaptive.format(value,maxChars) end
+			if type(value) == "table" and not value.__ApexToken and value.Op and (ApexNum :: any).Adaptive.isExpression(value) then return if effective == "raw" or effective == "exact" then ApexNum.toString(value) else (ApexNum :: any).Adaptive.format(value,maxChars) end
 			if type(value)=="string" and (sbyte(value,1)==123 or sbyte(value,1)==66 or (sbyte(value,1) or 99)<=32) then
 				local input = trim(value)
-				if sbyte(input,1)==123 and (style=="beaf" or style=="raw" or style=="exact") then
+				if sbyte(input,1)==123 and (effective=="beaf" or effective=="raw" or effective=="exact") then
 					value = ApexNum.BEAF.parse(input) or makeNaN()
 				elseif sbyte(input,1)==123 or sbyte(input,1)==66 then value = R.readExpression(input) end
 			end
-			if style == "standard" or (style == nil and ApexNum.DEFAULT_FORMAT == "standard") then
+			if effective == "standard" then
 				if style == nil and type(value) == "string" and (sfind(value,"e",1,true) or sfind(value,"E",1,true)) then
 					local n = tonumber_(value)
 					if n and abs(n) >= 1e-15 and abs(n) < EXP_LIMIT then return ApexNum.formatScientific(n,places,maxChars) end
 				end
 				return ApexNum.formatStandard(value,places,maxChars)
 			end
-			if type(value) == "table" and value.Length and R.isRow(value) and style ~= "raw" and style ~= "exact" then return R.rowFormat(value,maxChars) end
-			local key = resolve(style)
+			if type(value) == "table" and value.Length and R.isRow(value) and effective ~= "raw" and effective ~= "exact" then return R.rowFormat(value,maxChars) end
+			local key = effective
 			if modern[key] then return render(value,key,precision(places),budgetFor(key,maxChars)) end
 			local f = renderers[key] or ApexNum.formatStandard
 			return f(value,places,maxChars)
 		end
+		local function decorate(text: string,options: FormatOptions,style: string): string
+			if style=="raw" or style=="exact" or style=="beaf" or style=="depth" or style=="limb" then return text end
+			if not string.match(text,"^[%+%-]?%d") then return text end
+			local budget=budgetFor(style,options.MaxChars)
+			local result=text
+			if options.Locale=="de-DE" then
+				result=string.gsub(result,"[.,]",function(c) return if c=="." then "," else "." end)
+			elseif options.Locale=="fr-FR" then
+				result=string.gsub(result,"[.,]",function(c) return if c=="." then "," else " " end)
+			end
+			if #result>budget then result=text end
+			if options.ShowPlus and string.match(result,"^%d") and tonumber_(result)~=0 and #result<budget then result="+"..result end
+			return result
+		end
 		function ApexNum.formatWith(value: NestedInput, options: FormatOptions?): string
 			if type(options) ~= "table" then return ApexNum.format(value) end
-			if options.SignificantDigits or options.Rounding or options.TrailingZeros or options.Lowercase then
-				local text = R.decimalLabel(value,options)
-				if text then return text end
-			end
-			return ApexNum.format(value,options.SignificantDigits or options.Places or options.Precision,(options.Style or options.Notation) :: any,options.MaxChars)
+			local style=resolve(options.Style or options.Notation)
+			local opt=options
+			if options.Style and options.Style~=style then opt=table.clone(options);opt.Style=style
+			elseif not options.Style and options.Notation and options.Notation~=style then opt=table.clone(options);opt.Notation=style end
+			local text: string?=nil
+			if opt.SignificantDigits or opt.Rounding or opt.TrailingZeros or opt.Lowercase then text=R.decimalLabel(value,opt) end
+			local result=text or ApexNum.format(value,opt.SignificantDigits or opt.Places or opt.Precision,(opt.Style or opt.Notation) :: any,opt.MaxChars)
+			if opt.Locale or opt.ShowPlus then return decorate(result,opt,style) end
+			return result
 		end
 		function ApexNum.compileFormatter(options: FormatOptions?): (NestedInput) -> string
 			local opt: any = if type(options) == "table" then options else {}
-			if opt.SignificantDigits or opt.Rounding or opt.TrailingZeros or opt.Lowercase then
+			if opt.SignificantDigits or opt.Rounding or opt.TrailingZeros or opt.Lowercase or opt.Locale or opt.ShowPlus then
 				local settings = table.clone(opt)
 				return function(v: NestedInput): string return ApexNum.formatWith(v,settings) end
 			end
@@ -6721,18 +7210,48 @@ do
 		end
 		function ApexNum.listFormats(): {string} return table.clone(styles) end
 	end
+
 end
--- Internal module: Fast
+
+-- Fast
 do
-	local RANK4_VALUE = shared.RANK4_VALUE
-	local VALUE_LN10 = shared.VALUE_LN10
-	local continuousArrowTrusted = shared.continuousArrowTrusted
-	local divTrusted = shared.divTrusted
-	local integerArrowTrusted = shared.integerArrowTrusted
-	local pow10TrustedValue = shared.pow10TrustedValue
-	local powTrusted = shared.powTrusted
-	local roundedBox = shared.roundedBox
-	local exactProduct = shared.exactProduct
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local MIN_NORMAL = slot_MIN_NORMAL
+	local RANK2_VALUE = slot_RANK2_VALUE
+	local RANK3_VALUE = slot_RANK3_VALUE
+	local addTrusted = slot_addTrusted
+	local boxResult = slot_boxResult
+	local cmpTrusted = slot_cmpTrusted
+	local coordFromNumber = slot_coordFromNumber
+	local fromNumber = slot_fromNumber
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_RANK4_VALUE = slot_k_RANK4_VALUE
+	local __k_VALUE_LN10 = slot_k_VALUE_LN10
+	local __k_continuousArrowTrusted = slot_k_continuousArrowTrusted
+	local __k_divTrusted = slot_k_divTrusted
+	local __k_exactProduct = slot_k_exactProduct
+	local __k_integerArrowTrusted = slot_k_integerArrowTrusted
+	local __k_pow10TrustedValue = slot_k_pow10TrustedValue
+	local __k_powTrusted = slot_k_powTrusted
+	local __k_roundedBox = slot_k_roundedBox
+	local log10AbsTrusted = slot_log10AbsTrusted
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeRawTrusted = slot_makeRawTrusted
+	local mulTrusted = slot_mulTrusted
+	local powNativeExponentTrusted = slot_powNativeExponentTrusted
+	local withApproxFrom1 = slot_withApproxFrom1
+	local RANK4_VALUE = __k_RANK4_VALUE
+	local VALUE_LN10 = __k_VALUE_LN10
+	local continuousArrowTrusted = __k_continuousArrowTrusted
+	local divTrusted = __k_divTrusted
+	local integerArrowTrusted = __k_integerArrowTrusted
+	local pow10TrustedValue = __k_pow10TrustedValue
+	local powTrusted = __k_powTrusted
+	local roundedBox = __k_roundedBox
+	local exactProduct = __k_exactProduct
 	-- Trusted zero-dispatch surface for hot loops. These functions intentionally do
 	-- not coerce or validate Value operands. Use the normal API at trust boundaries.
 	ApexNum.Fast = {
@@ -6827,12 +7346,24 @@ do
 			return continuousArrowTrusted(base, RANK4_VALUE, height, 0)
 		end,
 	}
+
 end
--- Internal module: Diagnostics
+
+-- Diagnostics
 do
-	local coordToText = shared.coordToText
-	local estimatedValueBytes = shared.estimatedValueBytes
-	local formatNestedExpression = shared.formatNestedExpression
+	local R = slot_R
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local coerce = slot_coerce
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isNestedHyperValue = slot_isNestedHyperValue
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_coordToText = slot_k_coordToText
+	local __k_estimatedValueBytes = slot_k_estimatedValueBytes
+	local __k_formatNestedExpression = slot_k_formatNestedExpression
+	local coordToText = __k_coordToText
+	local estimatedValueBytes = __k_estimatedValueBytes
+	local formatNestedExpression = __k_formatNestedExpression
 	function ApexNum.inspect(value: any): {[string]: any}
 		if type(value) == "table" and not value.__ApexToken and value.Op and (ApexNum :: any).Adaptive.isExpression(value) then
 			local wire,reason = (ApexNum :: any).Adaptive.encode(value)
@@ -6890,9 +7421,31 @@ do
 			tostring_(isReciprocalTrusted(x))
 		)
 	end
+
 end
--- Internal module: Leaderboard
+
+-- Leaderboard
 do
+	local COORD_1 = slot_COORD_1
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local cloneValue = slot_cloneValue
+	local cmpTrusted = slot_cmpTrusted
+	local coerce = slot_coerce
+	local fromNumber = slot_fromNumber
+	local isApexValue = slot_isApexValue
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_coordDirect = slot_k_coordDirect
+	local makeNaN = slot_makeNaN
+	local makeRawTrusted = slot_makeRawTrusted
+	local policy = slot_policy
+	local textCache = slot_textCache
+	local trim = slot_trim
 	-- OrderedDataStore leaderboard ---------------------------------------------------
 	--
 	-- v3 uses ONLY Luau-safe integers. This deliberately gives up the cosmetic
@@ -7160,7 +7713,7 @@ do
 			local r = if #rank>16 then MAX_SAFE_INTEGER else min(MAX_SAFE_INTEGER,tonumber(rank) :: number)
 			local h = if sbyte(height,1)==126 or #height>16 then MAX_SAFE_INTEGER else min(MAX_SAFE_INTEGER,tonumber(height) :: number)
 			-- The full coordinates remain in the payload for tie comparisons.
-			local direct = shared.coordDirect
+			local direct = __k_coordDirect
 			if r==1 then return leaderboardScoreTrusted(makeRawTrusted(1,0,h,COORD_1)) end
 			if r==2 then return leaderboardScoreTrusted(makeRawTrusted(1,0,1e10,direct(h-2))) end
 			return leaderboardScoreTrusted(makeRawTrusted(1,0,10,EMPTY_COORD,direct(r),direct(h-1)))
@@ -7562,15 +8115,48 @@ do
 			MonotonicNonInverting = score~=nil,
 		}
 	end
+
 end
--- Internal module: Batch
+
+-- Batch
 do
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local MIN_NORMAL = slot_MIN_NORMAL
+	local R = slot_R
+	local VALUE_MT = slot_VALUE_MT
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local absCmp = slot_absCmp
+	local addTrusted = slot_addTrusted
+	local cloneValue = slot_cloneValue
+	local coerce = slot_coerce
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isApexValue = slot_isApexValue
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isNan = slot_isNan
+	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local __k_exactProduct = slot_k_exactProduct
+	local oddSignificand = slot_k_oddSignificand
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeOne = slot_makeOne
+	local makeRawTrusted = slot_makeRawTrusted
+	local makeZero = slot_makeZero
+	local mulTrusted = slot_mulTrusted
+	local negTrusted = slot_negTrusted
+	local recipTrustedValue = slot_recipTrustedValue
+	local sameAbsCore = slot_sameAbsCore
+	local withApprox = slot_withApprox
 	-- Batch / production helpers ---------------------------------------------------
 
 	do
 		-- Keep the accumulator unboxed. Replay through the original kernels on range promotion.
 		local function sumNative(values: {Input}): (number?, boolean?)
 			local total, correction = 0, 0
+			local rounded=false
 			for i = 1,#values do
 				local item = values[i]
 				local n: number
@@ -7585,17 +8171,21 @@ do
 				else return nil,nil end
 				local nextTotal = total + n
 				if not (math.abs(nextTotal) < HUGE) then return nil,nil end
-				if math.abs(total) >= math.abs(n) then correction += (total-nextTotal)+n else correction += (n-nextTotal)+total end
-				total = nextTotal
+				local delta=if math.abs(total)>=math.abs(n) then (total-nextTotal)+n else (n-nextTotal)+total
+				local nextCorrection=correction+delta
+				local t=nextCorrection-correction
+				if (correction-(nextCorrection-t))+(delta-t)~=0 then rounded=true end
+				correction,total=nextCorrection,nextTotal
 			end
 			-- Nonfinite terms and overflow propagate into the compensated result.
 			local result = total + correction
-			if math.abs(result) < HUGE then return result,correction ~= result-total end
+			if math.abs(result) < HUGE then return result,rounded or correction ~= result-total end
 			return nil,nil
 		end
 
-		local function productNative(values: {Input}): number?
+		local function productNative(values: {Input}): (number?,boolean?)
 			local total = 1
+			local rounded=false
 			for i = 1,#values do
 				local item = values[i]
 				local n: number
@@ -7603,24 +8193,25 @@ do
 					n = item
 				elseif type(item) == "table" and (item :: any).__ApexToken == VALUE_TOKEN then
 					local x = item :: Value
-					if x.Layer ~= EMPTY_COORD or x.Rank ~= EMPTY_COORD then return nil end
+					if x.Layer ~= EMPTY_COORD or x.Rank ~= EMPTY_COORD then return nil,nil end
 					if x.Flags == 0 then n = x.Sign*x.Mag
 					elseif x.Flags == FLAG_RECIPROCAL then n = x.Sign/x.Mag
-					else return nil end
-				else return nil end
+					else return nil,nil end
+				else return nil,nil end
 				local product = total*n
 				local magnitude = math.abs(product)
-				if not (magnitude < HUGE) or (magnitude < MIN_NORMAL and total ~= 0 and n ~= 0) then return nil end
+				if not (magnitude < HUGE) or (magnitude < MIN_NORMAL and total ~= 0 and n ~= 0) then return nil,nil end
+				if not rounded and not (magnitude<EXP_LIMIT and total==math.floor(total) and n==math.floor(n)) and not __k_exactProduct(total,n) then rounded=true end
 				total = product
 			end
-			if math.abs(total) < HUGE then return total end
-			return nil
+			if math.abs(total) < HUGE then return total,rounded end
+			return nil,nil
 		end
 
 		local function scaledFiniteProduct(values: {Input}): Value?
 			local mantissa,exponent=1,0
 			local zero,rounded=false,false
-			local exactProduct: (number,number)->boolean=shared.exactProduct
+			local exactProduct: (number,number)->boolean=__k_exactProduct
 			for i=1,#values do
 				local item=values[i]
 				local n: number
@@ -7795,8 +8386,8 @@ do
 			local x = coerce(item)
 			return if x == item then cloneValue(x) else x
 		end
-		local fast = productNative(values)
-		if fast then return fromNumber(fast) end
+		local fast,rounded = productNative(values)
+		if fast then local out=fromNumber(fast); return if rounded then withApprox(out) else out end
 		local scaled=scaledFiniteProduct(values)
 		if scaled then return scaled end
 		return reciprocalProduct(values)
@@ -7812,8 +8403,7 @@ do
 		local total,lost = sumNative(values)
 		if total then
 			if lost then return withApprox(ApexNum.div(total,#values)) end
-			if math.abs(total) >= 1 and math.abs(total) < EXP_LIMIT then return fromNumber(total / #values) end
-			return ApexNum.div(fromNumber(total), #values)
+			return ApexNum.div(total,#values)
 		end
 		return ApexNum.div(sumFallback(values), #values)
 	end
@@ -7834,10 +8424,23 @@ do
 			local x = coerce(values[1])
 			return if x.Sign < 0 then makeNaN() else cloneValue(x)
 		end
-		local sum, err = 0, 0
+		local sum,err=0,0
+		local first: number?=nil
+		local identical=true
 		for i=1,#values do
-			local n = positiveTerm(values[i])
+			local n=positiveTerm(values[i])
 			if not n then break end
+			if first==nil then first=n elseif n~=first then identical=false end
+			if i==#values then
+				if identical then return fromNumber(n) end
+				if i==2 and first then
+					local prod=first*n
+					if prod>=MIN_NORMAL and prod<HUGE and __k_exactProduct(first,n) then
+						local root=math.sqrt(prod)
+						if root*root==prod and __k_exactProduct(root,root) then return fromNumber(root) end
+					end
+				end
+			end
 			local term = math.log(n)
 			local nextSum = sum + term
 			if not (abs(nextSum) < HUGE) then break end
@@ -7845,7 +8448,7 @@ do
 			sum = nextSum
 			if i == #values then
 				local result = math.exp((sum+err)/#values)
-				if result >= MIN_NORMAL and result < HUGE then return fromNumber(result) end
+				if result >= MIN_NORMAL and result < HUGE then return withApprox(fromNumber(result)) end
 			end
 		end
 		local terms: {Input} = tcreate(#values) :: {Input}
@@ -7870,18 +8473,30 @@ do
 
 	function ApexNum.harmonicMean(values: {Input}): Value
 		if typeof_(values) ~= "table" or #values == 0 then return makeNaN() end
-		local sum, err = 0, 0
+		local sum,err=0,0
+		local first: number?=nil
+		local identical,rounded=true,false
 		for i=1,#values do
-			local n = positiveTerm(values[i])
+			local n=positiveTerm(values[i])
 			if not n then break end
-			local term = 1/n
-			local nextSum = sum + term
-			if not (abs(nextSum) < HUGE) then break end
-			if abs(sum) >= abs(term) then err += (sum-nextSum)+term else err += (term-nextSum)+sum end
-			sum = nextSum
-			if i == #values then
-				local result = #values/(sum+err)
-				if result >= MIN_NORMAL and result < HUGE then return fromNumber(result) end
+			if first==nil then first=n elseif n~=first then identical=false end
+			if i==#values and identical then return fromNumber(n) end
+			local term=1/n
+			if term*n~=1 or not __k_exactProduct(term,n) then rounded=true end
+			local nextSum=sum+term
+			if not (abs(nextSum)<HUGE) then break end
+			local delta=if abs(sum)>=abs(term) then (sum-nextSum)+term else (term-nextSum)+sum
+			local nextErr=err+delta
+			local t=nextErr-err
+			if (err-(nextErr-t))+(delta-t)~=0 then rounded=true end
+			sum,err=nextSum,nextErr
+			if i==#values then
+				local denominator=sum+err
+				local result=#values/denominator
+				if result>=MIN_NORMAL and result<HUGE then
+					local out=fromNumber(result)
+					return if rounded or err~=denominator-sum or result*denominator~=#values or not __k_exactProduct(result,denominator) then withApprox(out) else out
+				end
 			end
 		end
 		local terms: {Input} = tcreate(#values) :: {Input}
@@ -7911,7 +8526,6 @@ do
 		return ApexNum.div(#values, reciprocalSum)
 	end
 
-	local batchExactProduct: (number,number)->boolean = shared.exactProduct
 	function ApexNum.batchAdd(values: {Input}, amount: Input): {Value}
 		if typeof_(values) ~= "table" then return {} end
 		local out: {Value} = tcreate(#values) :: {Value}
@@ -7949,6 +8563,9 @@ do
 		if type(multiplier) == "table" and multiplier.__ApexToken == VALUE_TOKEN and multiplier.Flags == 0 and multiplier.Layer == EMPTY_COORD and multiplier.Rank == EMPTY_COORD then multiplier = multiplier.Mag*multiplier.Sign end
 		if type(multiplier) == "number" then
 			local rhs = multiplier :: number
+			local rhsAbs=abs(rhs)
+			local rhsInteger=rhs==math.floor(rhs)
+			local rhsOdd=if rhsAbs>0 and rhsAbs<HUGE then oddSignificand(rhs) else 0
 			for i = 1,#values do
 				local item = values[i]
 				local n: number? = nil
@@ -7961,7 +8578,7 @@ do
 				if n then
 					local result = n * rhs
 					if math.abs(result) >= 1 and math.abs(result) < EXP_LIMIT then
-						out[i] = (setmetatable({__ApexToken = VALUE_TOKEN, Sign = if result < 0 then -1 else 1, Mag = math.abs(result), Flags = if batchExactProduct(n,rhs) then 0 else FLAG_APPROXIMATE, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0},VALUE_MT) :: any) :: Value
+						out[i] = (setmetatable({__ApexToken = VALUE_TOKEN, Sign = if result < 0 then -1 else 1, Mag = math.abs(result), Flags = if rhsAbs==1 or abs(n)==1 or (rhsInteger and n==math.floor(n)) or oddSignificand(n)*rhsOdd<9007199254740992 then 0 else FLAG_APPROXIMATE, Layer = EMPTY_COORD, Rank = EMPTY_COORD, Count = EMPTY_COORD, Phase = 0},VALUE_MT) :: any) :: Value
 						continue
 					end
 				end
@@ -8047,10 +8664,26 @@ do
 		end
 		return ApexNum.cmp(a,b)
 	end
+
 end
--- Internal module: Validate
+
+-- Validate
 do
-	local collapseCoordPair = shared.collapseCoordPair
+	local COORD_2 = slot_COORD_2
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local VALID_FLAG_MASK = slot_VALID_FLAG_MASK
+	local VALUE_MT = slot_VALUE_MT
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local coerce = slot_coerce
+	local coordCmp = slot_coordCmp
+	local coordEqual = slot_coordEqual
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local isNestedHyperValue = slot_isNestedHyperValue
+	local __k_collapseCoordPair = slot_k_collapseCoordPair
+	local collapseCoordPair = __k_collapseCoordPair
 	-- Validation / diagnostics ------------------------------------------------------
 
 	local function coordInvariant(c: any, name: string, deep: boolean): (boolean, string?)
@@ -8189,9 +8822,14 @@ do
 			and coordEqual(x.Rank, y.Rank)
 			and coordEqual(x.Count, y.Count)
 	end
+
 end
--- Internal module: SelfCheck
+
+-- SelfCheck
 do
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
 	function ApexNum.selfCheck(): (boolean, string?)
 		local recursiveRank = ApexNum.fromRecursiveLayer({10, 1000, 2}, 10)
 		local cases: {{any}} = {
@@ -8323,10 +8961,22 @@ do
 		if not (ApexNum.isNaN(ApexNum.mod(near, divisor))) then return false, "log-mod-ambiguous-boundary" end
 		return true, nil
 	end
+
 end
--- Internal module: Benchmarks
+
+-- Benchmarks
+local slot_k_assignInto: (Value,Value)->Value
 do
-	local DEFAULT_COORD_LIMB_LIMIT = shared.DEFAULT_COORD_LIMB_LIMIT
+	local MAX_PARSE_COORD_LIMBS = slot_MAX_PARSE_COORD_LIMBS
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local cloneValue = slot_cloneValue
+	local fromNumber = slot_fromNumber
+	local isApexValue = slot_isApexValue
+	local __k_DEFAULT_COORD_LIMB_LIMIT = slot_k_DEFAULT_COORD_LIMB_LIMIT
+	local policy = slot_policy
+	local sanitizeIntegerOption = slot_sanitizeIntegerOption
+	local DEFAULT_COORD_LIMB_LIMIT = __k_DEFAULT_COORD_LIMB_LIMIT
 	function ApexNum.performanceInfo(): {[string]: any}
 		local info: {[string]: any} = {
 			Version = ApexNum.VERSION,
@@ -8489,14 +9139,39 @@ do
 		target.Phase = out.Phase
 		return target
 	end
-	shared.assignInto = assignInto
+	slot_k_assignInto = assignInto
 end
--- Internal module: Mutable
+
+-- Mutable
 do
-	local assignInto = shared.assignInto
-	local compressionApproxFlag = shared.compressionApproxFlag
+	local COORD_1 = slot_COORD_1
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local FLAG_RECIPROCAL = slot_FLAG_RECIPROCAL
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local MIN_NORMAL = slot_MIN_NORMAL
+	local VALUE_MT = slot_VALUE_MT
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local addTrusted = slot_addTrusted
+	local coerce = slot_coerce
+	local fromNumber = slot_fromNumber
+	local isApproximateTrusted = slot_isApproximateTrusted
+	local isInf = slot_isInf
+	local isNan = slot_isNan
+	local __k_assignInto = slot_k_assignInto
+	local __k_compressionApproxFlag = slot_k_compressionApproxFlag
+	local __k_exactProduct = slot_k_exactProduct
+	local makeNaN = slot_makeNaN
+	local makeOne = slot_makeOne
+	local mulTrusted = slot_mulTrusted
+	local policy = slot_policy
+	local powNativeExponentTrusted = slot_powNativeExponentTrusted
+	local textCache = slot_textCache
+	local assignInto = __k_assignInto
+	local compressionApproxFlag = __k_compressionApproxFlag
 	do
-		local exactProduct = shared.exactProduct
+		local exactProduct = __k_exactProduct
 		local sumRounded: (x: number,y: number,z: number) -> boolean
 		sumRounded = function(x: number,y: number,z: number): boolean
 			local t = z-x
@@ -8797,10 +9472,18 @@ do
 			return assignInto(target, ApexNum.Fast.powNumber(target, p))
 		end
 	end
+
 end
--- Internal module: Release
+
+-- Release
 do
-	local DEFAULT_COORD_LIMB_LIMIT = shared.DEFAULT_COORD_LIMB_LIMIT
+	local fromNumber = slot_fromNumber
+	local __k_DEFAULT_COORD_LIMB_LIMIT = slot_k_DEFAULT_COORD_LIMB_LIMIT
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeZero = slot_makeZero
+	local policy = slot_policy
+	local DEFAULT_COORD_LIMB_LIMIT = __k_DEFAULT_COORD_LIMB_LIMIT
 	function ApexNum.getReleaseInfo(): {[string]: any}
 		local info: {[string]: any} = {
 			Version = ApexNum.VERSION,
@@ -8847,8 +9530,10 @@ do
 	ApexNum.NaN = freezeConstant(makeNaN())
 	ApexNum.POSITIVE_INFINITY = freezeConstant(makeInfinity(1))
 	ApexNum.NEGATIVE_INFINITY = freezeConstant(makeInfinity(-1))
+
 end
--- Internal module: Exact
+
+-- Exact
 do
 	-- Exact finite decimals, isolated from the existing layered AP3 representation.
 	do
@@ -9725,15 +10410,29 @@ do
 		ApexNum.precision = installExact
 		ApexNum.Exact,ApexNum.Rational,ApexNum.Cache = default.Exact,default.Rational,default.Cache
 	end
+
 end
--- Internal module: Compact
+
+-- Compact
 do
+	local COORD_1 = slot_COORD_1
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local LOG10_EXP_LIMIT = slot_LOG10_EXP_LIMIT
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local VALID_FLAG_MASK = slot_VALID_FLAG_MASK
+	local VALUE_MT = slot_VALUE_MT
+	local coerce = slot_coerce
+	local isApexValue = slot_isApexValue
+	local __k_exactProduct = slot_k_exactProduct
+	local makeRawTrusted = slot_makeRawTrusted
 	-- Optional 16-byte payload for plain/one-layer AP3 values. No silent
 	-- compression of recursive/hyper values; the standard engine remains unchanged.
 	do
 		local function installCompact()
 			local Compact = {}
-			local exactProduct: (number,number)->boolean = shared.exactProduct
+			local exactProduct: (number,number)->boolean = __k_exactProduct
 			local MAGIC = 0x41504301
 			Compact.VERSION = 1
 			Compact.BYTES = 16
@@ -9837,12 +10536,34 @@ do
 		end
 		installCompact()
 	end
+
 end
--- Internal module: Bowers
+
+-- Bowers
 do
-	local compactIntegerForMeta = shared.compactIntegerForMeta
-	local parseString = shared.parseString
-	local smallTower = shared.smallTower
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local FLAG_APPROXIMATE = slot_FLAG_APPROXIMATE
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local VALUE_TOKEN = slot_VALUE_TOKEN
+	local coerce = slot_coerce
+	local fromNumber = slot_fromNumber
+	local hasHyperTrusted = slot_hasHyperTrusted
+	local isNan = slot_isNan
+	local isApexValue = slot_isApexValue
+	local isNestedHyperValue = slot_isNestedHyperValue
+	local __k_compactIntegerForMeta = slot_k_compactIntegerForMeta
+	local __k_parseString = slot_k_parseString
+	local __k_smallTower = slot_k_smallTower
+	local limbCache = slot_limbCache
+	local makeNaN = slot_makeNaN
+	local policy = slot_policy
+	local sanitizeFormatBudget = slot_sanitizeFormatBudget
+	local trim = slot_trim
+	local withApprox = slot_withApprox
+	local compactIntegerForMeta = __k_compactIntegerForMeta
+	local parseString = __k_parseString
+	local smallTower = __k_smallTower
 	-- Linear Bowers rows have independent symbolic storage. A row is never a numeric score.
 	do
 		local B: any = {}
@@ -9851,6 +10572,11 @@ do
 		local towerRow,towerRank,towerHeight = nil :: Row?,nil :: string?,nil :: string?
 		local priorTowerRow,priorTowerRank,priorTowerHeight = nil :: Row?,nil :: string?,nil :: string?
 		local lastLabel,lastRow = "",nil :: any
+		type Certified = {Base:string,Height:string,Rank:string}
+		local certifiedRow,priorCertifiedRow=nil :: Row?,nil :: Row?
+		local certifiedTuple,priorCertifiedTuple=nil :: Certified?,nil :: Certified?
+		local termRow,termIndex,termDigits,termExponent,termReason=nil :: Row?,0,nil :: string?,nil :: number?,nil :: string?
+		local priorTermRow,priorTermIndex,priorTermDigits,priorTermExponent,priorTermReason=nil :: Row?,0,nil :: string?,nil :: number?,nil :: string?
 		local rows: any = setmetatable({}, {__mode="ks"})
 		-- Two compact immutable rows suffice for alternating parser/comparison calls.
 		local priorText,priorRow,priorLimit = "",nil :: any,nil :: number?
@@ -9860,7 +10586,10 @@ do
 			priorExactRow,priorExactText,priorExactReason = nil,nil,nil
 			towerRow,towerRank,towerHeight = nil,nil,nil
 			priorTowerRow,priorTowerRank,priorTowerHeight = nil,nil,nil
+			termRow,termIndex,termDigits,termExponent,termReason=nil,0,nil,nil,nil
+			priorTermRow,priorTermIndex,priorTermDigits,priorTermExponent,priorTermReason=nil,0,nil,nil,nil
 			lastRow,lastLabel = nil,""
+			certifiedRow,priorCertifiedRow,certifiedTuple,priorCertifiedTuple=nil,nil,nil,nil
 			parsedText,parsedRow,parsedLimit,parsedEpoch = "",nil,nil,-1
 			priorText,priorRow,priorLimit = "",nil,nil
 			R.textRow,R.rowString,R.wireRow,R.wirePayload,R.wireKey,R.wireRevision = nil,nil,nil,nil,nil,nil
@@ -10267,17 +10996,31 @@ do
 		end
 
 		-- A coordinate and the value of a whole row are different queries.
+		local function certifiedTerm(row: Row,index: number): (string?,number?,string?)
+			local j=runIndex(row,index)
+			if not j then return nil,nil,"invalid-index" end
+			local n=rows[row][j]
+			if n~=0 then return tostring_(n),nil,nil end
+			if row==termRow and j==termIndex then return termDigits,termExponent,termReason end
+			if row==priorTermRow and j==priorTermIndex then return priorTermDigits,priorTermExponent,priorTermReason end
+			local term: string=powers[row][j]
+			local digits,exponent,reason=nil :: string?,nil :: number?,nil :: string?
+			if string.match(term,"^%d+$") then digits=term
+			else
+				local ctx: any={left=40000,value=0}
+				nestedRow("{"..term.."}",R.cap,ctx)
+				if ctx.value~=0 then digits=tostring_(ctx.value)
+				else exponent=ctx.exponent; reason=if ctx.left<0 then "work-budget" else "symbolic-term" end
+			end
+			if #term<=128 and (not digits or #digits<=4096) and (row==parsedRow or row==priorRow or row==R.textRow or powers[row].text~=nil) then
+				priorTermRow,priorTermIndex,priorTermDigits,priorTermExponent,priorTermReason=termRow,termIndex,termDigits,termExponent,termReason
+				termRow,termIndex,termDigits,termExponent,termReason=row,j,digits,exponent,reason
+			end
+			return digits,exponent,reason
+		end
 		function B.exactTerm(row: Row,index: number): (string?,string?)
-			local j = runIndex(row,index)
-			if not j then return nil,"invalid-index" end
-			local n = rows[row][j]
-			if n~=0 then return tostring_(n),nil end
-			local term = powers[row][j]
-			if string.match(term,"^%d+$") then return term,nil end
-			local ctx: any = {left=40000,value=0}
-			nestedRow("{"..term.."}",R.cap,ctx)
-			if ctx.value~=0 then return tostring_(ctx.value),nil end
-			return nil,if ctx.left<0 then "work-budget" else "symbolic-term"
+			local digits,_,reason=certifiedTerm(row,index)
+			return digits,reason
 		end
 		local function evaluateExactRow(row: Row): (string?,string?)
 			local t = rows[row]
@@ -10314,13 +11057,11 @@ do
 		end
 		-- Normalize H_r(10,2) to H_(r-1)(10,10). Heights are bounded by
 		-- 10^^3, strictly below H_r(10,10), so consecutive rank bands cannot overlap.
-		local function parameterText(row: Row,n: number,i: number): string?
+		local function parameterText(row: Row,n: number,i: number,allowExponent: boolean?): string?
 			if n~=0 then return tostring_(n) end
-			local term = B.term(row,i)
-			local ctx: any = {left=40000,value=0}
-			nestedRow("{"..term.."}",R.cap,ctx)
-			if ctx.value~=0 then return tostring_(ctx.value) end
-			if i<=2 and ctx.exponent then return "~"..tostring_(ctx.exponent) end
+			local digits,exponent=certifiedTerm(row,i)
+			if digits then return digits end
+			if exponent and (i<=2 or allowExponent) then return "~"..tostring_(exponent) end
 			return nil
 		end
 		local function towerKey(row: Row): (string?,string?)
@@ -10368,6 +11109,28 @@ do
 			if #x>#y or (#x==#y and x>y) then return 1 end
 			return -1
 		end
+		local function numericCoordinate(text: string): Input
+			if sbyte(text,1)==126 then return "1e"..ssub(text,2) end
+			local n=tonumber_(text)
+			return if n and n<=MAX_SAFE_INTEGER then n else text
+		end
+		function B.evaluateApprox(row: Row): (Value?,string?)
+			local value,reason=B.evaluate(row)
+			if value then return value,reason end
+			local t=rows[row]
+			if not t then return nil,"invalid-row" end
+			local b,h,r,len=parameters(t)
+			if len>3 then return nil,reason end
+			local bs=parameterText(row,b,1,true)
+			local hs=if len==1 then "1" else parameterText(row,h,2,true)
+			local rs=if len<3 then "1" else parameterText(row,r,3,true)
+			if not bs or not hs or not rs then return nil,"symbolic-coordinate" end
+			local x: any
+			if hs=="1" then x=coerce(numericCoordinate(bs))
+			else x=ApexNum.arrow(numericCoordinate(bs),numericCoordinate(rs),numericCoordinate(hs)) end
+			if not isApexValue(x) or isNan(x.Mag) or x.Mag==HUGE then return nil,"unsupported-approximation" end
+			return withApprox(x),nil
+		end
 		local function sameCoordinates(a: Row,b: Row): boolean
 			local x,y = rows[a],rows[b]
 			local i,j = 1,1
@@ -10399,6 +11162,37 @@ do
 			if ab>=bb and ah>=bh and ar>=br then return 1 end
 			return nil
 		end
+		local function certifiedParametersCore(row: Row): (string?,string?,string?)
+			local b,h,r,n=parameters(rows[row])
+			local bs=parameterText(row,b,1,true)
+			if not bs or bs=="1" then return nil,nil,nil end
+			if n==4 and h==2 and B.at(row,3)==1 and B.at(row,4)==2 then return bs,bs,bs end
+			if n<2 or n>3 then return nil,nil,nil end
+			local hs=parameterText(row,h,2,true)
+			local rs=if n==2 then "1" else parameterText(row,r,3,true)
+			if not hs or hs=="1" or not rs then return nil,nil,nil end
+			return bs,hs,rs
+		end
+		local function certifiedParameters(row: Row): (string?,string?,string?)
+			local hit=if row==certifiedRow then certifiedTuple elseif row==priorCertifiedRow then priorCertifiedTuple else nil
+			if hit then return hit.Base,hit.Height,hit.Rank end
+			local b,h,r=certifiedParametersCore(row)
+			if b and h and r and smallMemoRow(row) and #b+#h+#r<=4096 then
+				priorCertifiedRow,priorCertifiedTuple=certifiedRow,certifiedTuple
+				certifiedRow,certifiedTuple=row,{Base=b,Height=h,Rank=r}
+			end
+			return b,h,r
+		end
+		local function certifiedMonotone(a: Row,b: Row): number?
+			local ab,ah,ar=certifiedParameters(a)
+			local bb,bh,br=certifiedParameters(b)
+			if not ab or not ah or not ar or not bb or not bh or not br then return nil end
+			local cb,ch,cr=digitOrder(ab,bb),digitOrder(ah,bh),digitOrder(ar,br)
+			if cb==0 and ch==0 and (cr==0 or (ab=="2" and ah=="2")) then return 0 end
+			if cb<=0 and ch<=0 and cr<=0 then return -1 end
+			if cb>=0 and ch>=0 and cr>=0 then return 1 end
+			return nil
+		end
 		function B.compare(a: Row,b: Row): (number?,string?)
 			if not rows[a] or not rows[b] then return nil,"invalid-row" end
 			if R.sameRow(a,b) then return 0,nil end
@@ -10415,6 +11209,8 @@ do
 			if ar and ah and br and bh then return if ar==br then digitOrder(ah,bh) else digitOrder(ar,br),nil end
 			if x and br then return -1,nil end
 			if y and ar then return 1,nil end
+			local extended=certifiedMonotone(a,b)
+			if extended~=nil then return extended,nil end
 			return nil,"indeterminate"
 		end
 		-- Promotion changes notation only. The arithmetic representation stays intact.
@@ -10543,11 +11339,32 @@ do
 		R.beafFormat = ApexNum.formatBEAF
 		ApexNum.BEAF = table.freeze(B)
 	end
+
 end
--- Internal module: Binary
+
+-- Binary
 do
-	local collapseCoordPair = shared.collapseCoordPair
-	local coordDirect = shared.coordDirect
+	local CONTINUOUS_EPSILON = slot_CONTINUOUS_EPSILON
+	local COORD_1 = slot_COORD_1
+	local EMPTY_COORD = slot_EMPTY_COORD
+	local EXP_LIMIT = slot_EXP_LIMIT
+	local MAX_PARSE_COORD_LIMBS = slot_MAX_PARSE_COORD_LIMBS
+	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
+	local R = slot_R
+	local VALUE_MT = slot_VALUE_MT
+	local coerce = slot_coerce
+	local coordEqual = slot_coordEqual
+	local fromNumber = slot_fromNumber
+	local isApexValue = slot_isApexValue
+	local isNan = slot_isNan
+	local __k_collapseCoordPair = slot_k_collapseCoordPair
+	local __k_coordDirect = slot_k_coordDirect
+	local makeInfinity = slot_makeInfinity
+	local makeNaN = slot_makeNaN
+	local makeRawTrusted = slot_makeRawTrusted
+	local policy = slot_policy
+	local collapseCoordPair = __k_collapseCoordPair
+	local coordDirect = __k_coordDirect
 	-- Binary v2. The leading byte selects a complete layout, never a Lua table dump.
 	do
 		local Binary = {VERSION=2}
@@ -10762,7 +11579,7 @@ do
 				return table.freeze(t),j
 			end
 			if n == 0 or n > R.maxRuns or n*2 > buffer.len(b)-j then error("run count") end
-			local t = table.create(n*2)
+			local t: {number} = table.create(n*2,0)
 			local total,k = 0,0
 			for r=1,n do
 				v,j = get(b,j)
@@ -11009,8 +11826,10 @@ do
 		ApexNum.toBuffer = Binary.pack
 		ApexNum.fromBuffer = Binary.unpack
 	end
+
 end
--- Internal module: Scientific decimals and ordinals
+
+-- Scientific decimals and ordinals
 do
 	local function scientific(E: any)
 	-- Decimal invariant: sign, nonzero coefficient without trailing zeroes,
@@ -11302,9 +12121,11 @@ do
 
 end
 
--- Internal module: Adaptive
+-- Adaptive
 do
-	local smallTower = shared.smallTower
+	local R = slot_R
+	local __k_smallTower = slot_k_smallTower
+	local smallTower = __k_smallTower
 
 	do
 		local function adaptiveEngine(A: any)
@@ -11905,10 +12726,12 @@ do
 		end
 		ApexNum.Adaptive = adaptiveEngine(ApexNum)
 	end
-end
--- Internal module: Save
-do
 
+end
+
+-- Save
+do
+	local R = slot_R
 	do
 		local S = {}
 		local function revision(n: number): boolean
@@ -11995,8 +12818,10 @@ do
 		end
 		ApexNum.Save = table.freeze(S)
 	end
+
 end
--- Internal module: Precision contexts
+
+-- Precision contexts
 do
 	local G,E,Q,D = ApexNum.Adaptive,ApexNum.Exact,ApexNum.Rational,ApexNum.Scientific
 	local budget: (n: number?,default: number,cap: number) -> number
@@ -12148,6 +12973,7 @@ do
 		end
 		return table.freeze({calculate=safe,evaluate=evaluate,decode=decode}) :: Context
 	end
+
 end
 
 return (ApexNum :: any) :: API

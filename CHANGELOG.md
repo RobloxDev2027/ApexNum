@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.5.0-rc.1 · 25 December 2026
+- Rebuild the internal engine as 33 real, typed component installers; eliminate the dynamic shared kernel registry and replace redundant handoff aliases with explicit interfaces.
+- Generate a lexically linked standalone ModuleScript with no runtime require or installer dispatch overhead, and an optional independently modular Roblox model.
+- Extend BEAF monotonic comparison to certified integer coordinates beyond binary64's safe-integer limit, cache bounded coordinate proofs, and expose opt-in `BEAF.evaluateApprox` without changing ordinary symbolic resolve behavior.
+- Fix aggregate product and arithmetic/geometric/harmonic mean approximation metadata; preserve exact two-value geometric squares and identical means. Hoist significant-bit kernels and prepare fixed batch multipliers once per call.
+- Normalize style names before symbolic parsing, preserve the configured BEAF/raw/exact notation, add Unicode and compact-exponent styles, and support localized decimal/group separators and optional leading plus in formatWith/compileFormatter.
+- Keep the existing persistence formats, leaderboard projections, and public APIs. API, math and format metadata advance; storage and leaderboard versions remain unchanged.
+- Both stock Luau analyzers pass the modular entry point; the unmodified stock new solver's whole-file standalone complexity limit remains. Studio/live persistence remain release gates.
+
 ## 5.3.0-rc.4 · 25 December 2026
 - Fix critical oversized BEAF canonical serialization: preserve compact short runs when expanding them would exceed the parser byte limit. Existing readable canonical payloads retain their bytes.
 - Replace the flat row parser's per-field substring/pattern work with a single numeric scan, preserving the extended stack grammar and resource limits.

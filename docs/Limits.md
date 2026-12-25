@@ -1,4 +1,4 @@
-# Limb limits — v5.3.0-rc.4
+# Limb limits — v5.5.0-rc.1
 
 | Boundary | Value |
 |---|---:|
@@ -55,4 +55,4 @@ The configurable policy is shared by the required module. Change it only in cont
 
 At maximum depth AL3 remained 59 bytes, AL4 remained 30 bytes and depth plus one was rejected. The 16-limb case used 47.5% fewer bytes. The new run encoder compares candidate lengths for eligible dense inputs. Legacy short dense packets still decode. Install rc.2 readers first because rc.1 cannot read the new short runs, grouped syntax or newly scored AL5 projections.
 
-[QA verification](../benchmarks/results/v5.3.0-rc.4-summary.md) · [BEAF](BEAF.md)
+[QA verification](../benchmarks/results/v5.5.0-rc.1-summary.md) · [BEAF](BEAF.md)

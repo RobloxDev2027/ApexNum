@@ -1,4 +1,4 @@
-# BEAF — v5.3.0-rc.4
+# BEAF — v5.5.0-rc.1
 
 ## Exact coordinates and whole rows
 
@@ -29,6 +29,7 @@ Indices start at 1. The first row represents 3 raised to the power 8. The second
 | B.exactTerm(row, i) | Evaluate a single coordinate within the work budget. |
 | B.evaluateExact(row) | Request decimal digits for the entire integer. An unresolved result carries a reason. |
 | B.evaluate(row) | Request a numerical ApexNum value. Layered or approximate arithmetic can apply. |
+| B.evaluateApprox(row) | Explicitly project certified simple symbolic coordinates; promoted results are marked approximate. |
 | B.resolve(row) | Return the numerical result if available, otherwise the symbolic row. |
 | B.compare(a,b) | Return −1, 0, 1 or nil plus a reason. Never interpret nil as equality. |
 | A.structuralEq(a,b) | Check representation and spelling independently of mathematical reduction. |
@@ -60,6 +61,17 @@ A.format(text,3,"beaf",80) keeps caret and parenthesis spelling. Pass a Row dire
 
 An explicit positive precision requests significant digits for the modern suffix and HUD styles. A missing precision keeps their previous default of up to two decimal places. Explicit zero keeps whole-coefficient rounding. Exact decimal rounding options are implemented by Scientific.format and the standard/scientific formatWith path. For 1.234567e1000 with precision 3 and width 80, standard and metric give 1.23e1000, extended gives 12.3TTrTg and comma gives 1.23e1,000. A narrow budget can force a shorter fallback. Use listFormats() for the 20 style names.
 
+## Explicit numerical approximation
+
+```luau
+local B = require(game.ReplicatedStorage.ApexNum).BEAF
+local row = assert(B.parse("{10^10000}"))
+local value, reason = B.evaluateApprox(row)
+assert(value, reason)
+```
+
+`evaluateApprox` is opt-in. It projects certified simple rows into the finite layered representation, explicitly marking promoted results approximate. It can decline unsupported coordinates or ranks. `parse`, `evaluateExact`, `evaluate` and `resolve` retain their existing symbolic behavior. Preserve the original row for exact storage.
+
 ## Proven comparisons
 
 For positive integer bases and heights at least two, three-coordinate Knuth-arrow rows can be compared when all three certified safe coordinates are componentwise ordered. Rank changes at base two and height two are an equality plateau. The literal four-field reduction `{b,2,1,2} = {b,b,b}` also participates in these proofs.
@@ -72,7 +84,7 @@ print((B.compare(a,b))) -- -1
 print((B.compare(assert(B.parse("{3,2,1,2}")), assert(B.parse("{3,3,3}"))))) -- 0
 ```
 
-This does not assign a total order or invent scores for unresolved rows. Cross-coordinate comparisons without a proof remain indeterminate.
+The componentwise proof also accepts certified decimal coordinates beyond 2^53 and bounded certified powers of ten, without converting them to rounded binary64 coordinates. This does not assign a total order or invent scores for unresolved rows. Cross-coordinate comparisons without a proof remain indeterminate.
 
 ## How AL5 ordering works
 
@@ -84,4 +96,4 @@ The upper interval has score 9007199254740990. Check A.lbinfo(row).Saturated. Th
 
 The linear notation reference is [Jonathan Bowers, Array Notation](https://polytope.net/hedrondude/array.htm). The grouped grammar, work limits and score projections are specific to ApexNum.
 
-See [AL5 protocol](AL5.md), [limb limits](Limits.md), and [recorded verification](../benchmarks/results/v5.3.0-rc.4-summary.md).
+See [AL5 protocol](AL5.md), [limb limits](Limits.md), and [recorded verification](../benchmarks/results/v5.5.0-rc.1-summary.md).

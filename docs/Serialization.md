@@ -1,4 +1,4 @@
-# Serialization — v5.3.0-rc.4
+# Serialization — v5.5.0-rc.1
 
 | Format | Writer | Reader | Contents |
 |---|---|---|---|
@@ -56,10 +56,10 @@ Deploy current readers before enabling current writers. Preserve the original sc
 - `lbencodeMax`: pure numeric or row maximum selection with explicit failure reason; `encodeMax` and `updateMax` remain numeric only.
 - `Save.pack` / `Save.unpack`: typed records.
 
-[Recorded QA](../benchmarks/results/v5.3.0-rc.4-summary.md)
+[Recorded QA](../benchmarks/results/v5.5.0-rc.1-summary.md)
 
 ## Checked inputs
 
 Binary pack and Save.restore return nil and a reason for invalid or unsupported values. Binary writers reject foreign/metatable-backed impostors before reading numerical fields. Numeric leaderboard writers reject unsupported input types instead of encoding them as NaN; explicitly supplied NaN remains supported. The canonical AL3, AL4, AL5 and AS1 encodings are unchanged.
 
-RC.4 prevents oversized canonical row expansion by preserving compact short runs when ordinary rendering would exceed the one-megabyte parse limit. Existing readable canonical packets remain compatible; current readers are required for newly supported large AL5 packets.
+Canonical serialization prevents oversized canonical row expansion by preserving compact short runs when ordinary rendering would exceed the one-megabyte parse limit. Existing readable canonical packets remain compatible; current readers are required for newly supported large AL5 packets.

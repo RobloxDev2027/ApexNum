@@ -4,16 +4,16 @@
 
 From ordinary game currencies to recursive numerical hierarchies and symbolic hyperoperations.
 
-![Version](https://img.shields.io/badge/version-5.3.0--rc.4-blue)
+![Version](https://img.shields.io/badge/version-5.5.0--rc.1-blue)
 ![Status](https://img.shields.io/badge/status-release%20candidate-orange)
 ![Language](https://img.shields.io/badge/language-Luau-00A2FF)
-![QA](https://img.shields.io/badge/recorded_assertions-63.73M-blue)
+![QA](https://img.shields.io/badge/recorded_assertions-64.99M-blue)
 
 ApexNum combines layered and recursive binary64 numbers, hyperoperations, symbolic Bowers exploding arrays (BEAF), bounded exact decimals and rationals, configurable formatting, and versioned serialization for large-number games and progression systems.
 
-**v5.3.0-rc.4 is a release candidate.** It fixes oversized BEAF serialization and approximation metadata, accelerates parsing, comparison and formatting, and organizes the complete source into buildable sections. **63,731,210 counted assertions passed, with zero failures.** Real Roblox Studio and live DataStore validation remain pending.
+**v5.5.0-rc.1 is a release candidate.** The numerical engine has been rebuilt into 33 independently typed components, with a lexically linked standalone build and optional modular Roblox model. The new release improves BEAF coordinate proofs, aggregate numerical precision, display styles, and source maintainability. **64,992,157 counted assertions passed, with zero failures.** Real Roblox Studio and live DataStore validation remain pending.
 
-[Module](ApexNum.luau) · [Roblox model](ApexNum-v5.3.0-rc.4.rbxmx) · [API](docs/API.md) · [BEAF](docs/BEAF.md) · [Serialization](docs/Serialization.md) · [Limb limits](docs/Limits.md) · [QA report](benchmarks/results/v5.3.0-rc.4-summary.md) · [Source layout](docs/Source.md) · [Changelog](CHANGELOG.md)
+[Module](ApexNum.luau) · [Roblox model](ApexNum-v5.5.0-rc.1.rbxmx) · [Modular model](ApexNum-v5.5.0-rc.1-Modular.rbxmx) · [API](docs/API.md) · [BEAF](docs/BEAF.md) · [Serialization](docs/Serialization.md) · [Limb limits](docs/Limits.md) · [QA report](benchmarks/results/v5.5.0-rc.1-summary.md) · [Source layout](docs/Source.md) · [Changelog](CHANGELOG.md)
 
 ## Overview
 
@@ -29,12 +29,12 @@ ApexNum combines layered and recursive binary64 numbers, hyperoperations, symbol
 
 ## Installation
 
-Insert the [Roblox model](ApexNum-v5.3.0-rc.4.rbxmx) into ReplicatedStorage, or copy [ApexNum.luau](ApexNum.luau) into a ModuleScript named `ApexNum`. No runtime dependencies are required.
+Insert the [Roblox model](ApexNum-v5.5.0-rc.1.rbxmx) into ReplicatedStorage, or copy [ApexNum.luau](ApexNum.luau) into a ModuleScript named `ApexNum`. No runtime dependencies are required. The optional modular model contains the same independently typed engine components as child ModuleScripts; prefer the standalone for the lowest runtime overhead.
 
 ```luau
 --!strict
 local A = require(game.ReplicatedStorage.ApexNum)
-print(A.VERSION) -- 5.3.0-rc.4
+print(A.VERSION) -- 5.5.0-rc.1
 ```
 
 ## Numbers and arithmetic
@@ -82,10 +82,18 @@ print(A.format(value, 3, "comma", 80)) -- 1.23e1,000
 print(A.format(value, 3, "metric", 80)) -- 1.23e1000
 print(A.format(value, 3, "extended", 80)) -- 12.3TTrTg
 print(A.format("{10,10^10,3}", 3, "beaf", 80)) -- {10,10^10,3}
-print(table.concat(A.listFormats(), ", "))
+print(A.format("1.234e12345", 4, "unicode", 80)) -- 1.234 × 10¹²³⁴⁵
+print(A.format("1.234e12345", 4, "compactExponent", 80)) -- 1.234e12.35K
+
+local display = A.compileFormatter({
+    Style = "scientific", SignificantDigits = 4, Locale = "de-DE",
+    ShowPlus = true, Lowercase = true, MaxChars = 80,
+})
+print(display("1.234e12345")) -- +1,234e12345
+print(table.concat(A.listFormats(), ", ")) -- 22 display styles
 ```
 
-Positive explicit precision requests significant digits in modern display styles. Width can shorten a label. `raw` and `exact` preserve structural output and may exceed width. Never use display formatting as a save codec.
+Positive explicit precision requests significant digits in modern display styles. Width can shorten a label. Unicode and compact-exponent styles default to 32 and 16 bytes respectively; explicit width is respected. Raw, exact and BEAF row spelling is never localized. `raw` and `exact` preserve structural output and may exceed width. Never use display formatting as a save codec.
 
 ## Hyperoperations and BEAF
 
@@ -109,6 +117,15 @@ print((B.evaluateExact(assert(B.parse("{2^(3^2)}"))))) -- 512
 local first = assert(B.parse("{2,100,2}"))
 local second = assert(B.parse("{2,101,2}"))
 print((B.compare(first, second))) -- -1
+
+local large = assert(B.parse("{3,9007199254740992,2}"))
+local larger = assert(B.parse("{3,9007199254740993,2}"))
+print((B.compare(large, larger))) -- -1 (without rounding either coordinate)
+
+local symbolic = assert(B.parse("{10^10000}"))
+local projected, reason = B.evaluateApprox(symbolic)
+assert(projected, reason)
+print(A.isApproximate(projected)) -- true
 ```
 
 `exactTerm` addresses a one-based coordinate; `evaluateExact` evaluates the complete row. These APIs return decimal strings plus an optional reason. Parentheses around the call select only its first return value. `BEAF.parse` preserves symbolic structure; `fromString` can reduce it. BEAF comparison is partial: nil with a reason is not equality. See the [grammar, examples and bounds](docs/BEAF.md).
@@ -178,57 +195,64 @@ Use compressed runs rather than allocating dense tables; never expand a huge log
 
 ## Source development
 
-The 35 ordered source sections in `src/` generate the standalone ModuleScript without runtime dependencies or additional requires.
+The 33 typed engine components in `engine/` generate a lexically linked standalone ModuleScript. The dependency manifest records each component’s precise kernel interface and ownership. The standalone requires no other modules.
 
 ```sh
 python3 tools/build.py
 python3 tools/build.py --check
+python3 tools/build_models.py
+luau-analyze engine/Main.luau
 ```
 
 See the [source guide](docs/Source.md) for the section responsibilities.
 
 ## Performance and verification
 
-Current RC.4 paired native CLI medians (Linux x86-64, seven alternating batches per implementation):
+Current v5.5.0-rc.1 standalone native CLI medians (Linux x86-64, seven alternating batches per implementation):
 
 | Workload | Time |
 |---|---:|
-| flat parse cold | 1,252 ns/call |
-| grouped parse cold | 5,705 ns/call |
-| parse hot | 73 ns/call |
-| exact alternating big | 60 ns/call |
-| exact alternating small | 59 ns/call |
-| bounded format long | 255 ns/call |
-| comparison symbolic known | 591 ns/call |
-| comparison exact | 362 ns/call |
-| numeric add | 253 ns/call |
-| numeric format | 719 ns/call |
-| AL4 read | 3,418 ns/call |
-| compact rounded div | 335 ns/call |
-| batch mul (16 values) | 4,249 ns/call |
+| number | 165 ns/call |
+| add | 135 ns/call |
+| multiply | 198 ns/call |
+| divide | 305 ns/call |
+| native product | 333 ns/call |
+| batch multiply 16 | 3,884 ns/call |
+| scientific | 823 ns/call |
+| compiled scientific | 781 ns/call |
+| native HUD | 539 ns/call |
+| BEAF flat cold | 2,473 ns/call |
+| BEAF grouped cold | 5,973 ns/call |
+| BEAF certified tower | 690 ns/call |
+| BEAF new proof | 790 ns/call |
+| AL4 write | 3,828 ns/call |
+| AL4 read | 3,293 ns/call |
 
-The alternating exact and symbolic comparisons measure the bounded two-entry caches. Cold inputs do not receive the same speedup. Compact rounded division and batch multiplication now preserve rounding metadata. Timing samples are not guaranteed Roblox Studio performance.
+The standalone is the optimized runtime build. The optional modular model prioritizes maintainability and strict component analysis. A new proof on large BEAF coordinates completes a comparison that previously returned indeterminate; timings are not equivalent work. Timing samples are not guaranteed Roblox Studio performance.
 
 | QA | Result |
 |---|---:|
 | Expanded deterministic campaign | 50,000,000 / 50,000,000 |
-| Original randomized main campaigns | 10,300,000 / 10,300,000 |
-| Product / save integrity regression | 1,166,269 / 1,166,269 |
-| New BEAF and Compact/batch checks | 774,017 / 774,017 |
+| Original randomized campaigns | 10,300,000 / 10,300,000 |
+| Inherited product / save integrity regression | 1,166,269 / 1,166,269 |
+| Inherited BEAF and Compact/batch checks | 774,017 / 774,017 |
 | PrecisionCore, numerical and million-case campaigns | 1,490,924 / 1,490,924 |
-| Total counted assertions | **63,731,210 passed; 0 failed** |
+| New focused correctness checks | 30 / 30 |
+| Standalone/modular/previous-version architecture parity | 670,417 / 670,417 |
+| New mathematical, BEAF and formatting stress | 590,500 / 590,500 |
+| Total counted assertions | **64,992,157 passed; 0 failed** |
 | Independent BEAF integer oracle | 2,828 expressions passed |
-| Reconstructed Studio groups in CLI | 86/86 passed |
-| Old strict solver | Passed |
-| Diagnostic expanded-budget new solver | Passed |
-| Stock whole-file new solver | Complexity budget remains |
+| Reconstructed Studio groups / formatting calls | 86 groups / 110 calls passed |
+| Modular old + stock new strict analysis | Passed without diagnostics |
+| Standalone old strict analysis and native compile | Passed |
+| Standalone stock new whole-file solver | Complexity limit remains |
 | Roblox Studio / live DataStores | Pending |
 
-[Full verification report](benchmarks/results/v5.3.0-rc.4-summary.md) · [Benchmark TSV](benchmarks/results/v5.3.0-rc.4-bench.tsv) · [QA archive](qa/ApexNum-v5.3.0-rc.4-QA.zip)
+[Full verification report](benchmarks/results/v5.5.0-rc.1-summary.md) · [Benchmark TSV](benchmarks/results/v5.5.0-rc.1-bench.tsv) · [QA archive](qa/ApexNum-v5.5.0-rc.1-QA.zip)
 
 ### Reproduce
 
-Extract the QA archive, install a matching native-enabled Luau CLI, and run the included run-rc4.sh. The expanded campaign can also be run directly from this repository:
+Extract the QA archive, install a matching native-enabled Luau CLI, and run the included run-55.sh. The expanded campaign can also be run directly from this repository:
 
 ```sh
 luau --codegen -O2 qa/FullQA.luau
