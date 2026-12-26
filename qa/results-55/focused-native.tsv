@@ -1,7 +1,0 @@
-checks	30	failures	0
-checks	14	failures	0
-checks	115	failures	0
-checks	773888	failures	0
-CHECKS_RC3	18	0
-STRESS_RC3	500000	727651655
-FUZZ_RC3	666251	5417	1492811055

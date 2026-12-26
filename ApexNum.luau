@@ -54,6 +54,15 @@ export type LBChunkPacket = {
 }
 export type AdaptiveResult = {Status: string, Kind: string, Text: string?, Reason: string?}
 export type Expression = {Op: string, Text: string, Left: Expression?, Right: Expression?, Third: Expression?, Depth: number}
+export type OperatorTerm = {Rank: Expression, Count: Expression}
+export type OperatorProgram = {Base: Expression, Seed: Expression, Terms: {OperatorTerm}}
+export type OperatorStats = {PhysicalTerms: number, MaxExpressionDepth: number}
+export type OperatorAPI = {
+	create: (Expression,Expression,{OperatorTerm},number?)->(OperatorProgram?,string?),
+	isProgram: (any)->boolean, stats: (OperatorProgram)->OperatorStats,
+	evaluate: (OperatorProgram,number?)->(string?,string?), compare: (OperatorProgram,OperatorProgram)->(number?,string?),
+	encode: (OperatorProgram)->(string?,string?), decode: (string)->(OperatorProgram?,string?), format: (OperatorProgram,number?)->string,
+}
 export type SaveRecord = {Kind: string, Text: string, Revision: number}
 export type DecimalInput = number | string
 export type Fraction = {Numerator:string,Denominator:string}
@@ -134,6 +143,7 @@ export type API = {
 	Scientific: ScientificAPI,
 	API_VERSION: number,
 	Adaptive: {
+		Operators: OperatorAPI,
 		fgh: (Ordinal,DecimalInput)->Expression,
 		literal: (string)->Expression,
 		simplify: (Expression)->Expression,
@@ -157,7 +167,7 @@ export type API = {
 		calculate: (op: string,a: number|string,b: number|string) -> AdaptiveResult,
 		precision: (op: string,a: number,b: number) -> (number?,string),
 	},
-	BEAF: {isRow: (any) -> boolean, fromValue: (Input) -> Row?, resolve: (Row) -> (Value | Row), parse: (string) -> Row?, at: (Row,number) -> number?, term: (Row,number) -> string?, exactTerm: (Row,number) -> (string?,string?), compare: (Row,Row) -> (number?,string?), toString: (Row) -> string?, evaluateExact: (Row) -> (string?,string?), evaluate: (Row) -> (Value?,string?), evaluateApprox: (Row) -> (Value?,string?), format: (Row,number?) -> string?},
+	BEAF: {setParseMemoEnabled: (boolean) -> boolean, isRow: (any) -> boolean, fromValue: (Input) -> Row?, resolve: (Row) -> (Value | Row), parse: (string) -> (Row?,string?), at: (Row,number) -> number?, term: (Row,number) -> string?, exactTerm: (Row,number) -> (string?,string?), compare: (Row,Row) -> (number?,string?), toString: (Row) -> string?, evaluateExact: (Row) -> (string?,string?), evaluate: (Row) -> (Value?,string?), evaluateApprox: (Row) -> (Value?,string?), format: (Row,number?) -> string?},
 	Binary: {VERSION: number, packV1: (Input) -> (buffer?,string?), pack: (Input) -> (buffer?,string?), unpack: (buffer) -> (Value?,string?)},
 	CONTINUOUS_HYPER_MODE: string,
 	COORDINATES_COPY_ON_WRITE: boolean,
@@ -275,7 +285,7 @@ export type API = {
 	clearCaches: () -> (),
 	clone: (value: Input) -> Value,
 	cmp: (Input,Input) -> number,
-	compileFormatter: (options: FormatOptions?) -> (NestedInput) -> string,
+	compileFormatter: (options: FormatOptions?) -> (NestedInput | Expression | OperatorProgram) -> string,
 	complexity: (value: Input) -> string,
 	continuousInfo: () -> {[string]: any},
 	coordinateLimbs: (value: Input) -> (number, number, number),
@@ -310,7 +320,7 @@ export type API = {
 	formatScientific: (v: any,p: number?,b: number?) -> string,
 	formatStandard: (v: any,p: number?,b: number?) -> string,
 	formatSuffix: (v: any,p: number?,b: number?) -> string,
-	formatWith: (value: NestedInput, options: FormatOptions?) -> string,
+	formatWith: (value: NestedInput | Expression | OperatorProgram, options: FormatOptions?) -> string,
 	fract: (value: Input) -> Value,
 	freeze: (value: Input) -> Value,
 	fromBuffer: (buffer) -> (Value?,string?),
@@ -322,7 +332,9 @@ export type API = {
 	fromRecursiveHierarchy: (rankLimbs: Coord, countLimbs: Coord, layerLimbs: Coord?, magnitude: number?, sign: number?) -> Value,
 	fromRecursiveLayer: (limbs: Coord, magnitude: number?, sign: number?) -> Value,
 	fromScientific: (number,number) -> Value,
-	fromString: (value: string) -> Value | Row | NestedHyper | Expression,
+	fromString: (value: string) -> Value | Row | NestedHyper | Expression | OperatorProgram,
+	tryParse: (text: any,maxBytes: number?,preserveRow: boolean?) -> (any,string?),
+	getSerializedSize: (value: any,wire: string?) -> (number?,string?),
 	fromStringInto: (target: Value, text: string) -> Value,
 	gamma: (value: Input) -> Value,
 	gammaSign: (value: Input) -> number,
@@ -352,15 +364,18 @@ export type API = {
 	isFinite: (value: any) -> boolean,
 	isFrozen: (value: any) -> boolean,
 	isInfinity: (value: NestedInput) -> boolean,
-	isInteger: (value: Input) -> boolean,
+	isInfinite: (value:any) -> boolean,
+	isValid: (value:any,deep:boolean?) -> boolean,
+	isExact: (value:any) -> boolean,
+	isInteger: (value: Input | Row) -> boolean,
 	isNaN: (value: any) -> boolean,
 	isNegative: (value: Input) -> boolean,
 	isNestedHyper: (value: any) -> boolean,
 	isOdd: (value: Input) -> boolean,
-	isPositive: (value: Input) -> boolean,
+	isPositive: (value: Input | Row) -> boolean,
 	isReciprocal: (value: Input) -> boolean,
 	isSymbolic: (value: any) -> boolean,
-	isZero: (value: Input) -> boolean,
+	isZero: (value: Input | Row) -> boolean,
 	iteratedExp: (value: Input, times: number, base: Input?) -> Value,
 	iteratedLog: (value: Input, times: number, base: Input?) -> Value,
 	layer: (value: Input) -> Value,
@@ -369,7 +384,7 @@ export type API = {
 	layerShift: (value: Input, amount: number) -> Value,
 	layerUp: (value: Input, amount: number?) -> Value,
 	lbchunk: (payload: string, chunkBytes: number?) -> {string},
-	lbcompare: ((Value|number,Value|number)->number) & ((Input|Row,Input|Row)->(number?,string?)),
+	lbcompare: ((Value|number,Value|number)->number) & ((Input|Row|Expression|OperatorProgram,Input|Row|Expression|OperatorProgram)->(number?,string?)),
 	lbencodeRow: (Row|string,number?)->(number?,string,string?),
 	lbdecodeRow: (number?,string,number?)->(Row?,string?,number?),
 	lbdecode: ((number?,string)->(Value|Row)) & ((number,string,string)->(any,string?)),
@@ -383,7 +398,8 @@ export type API = {
 	lbpack: ((Row|string,boolean?)->RowPacket) & ((Value|number,boolean?)->LBPacket),
 	lbpackChunks: ((Row|string,number?,boolean?)->RowChunks) & ((Value|number,number?,boolean?)->LBChunkPacket),
 	lbpayload: (value: Input|Row, score: number?) -> string,
-	lbscore: (value: Input|Row) -> number?,
+	lbscore: (value: any) -> number?,
+	lbtrydecodeBounded: (score: number?,payload: string,maxBytes: number?,kind: string?) -> (any,string?),
 	lbtrydecode: (score: number?, payload: string) -> ((Value|Row)?,string?),
 	lbunpack: (packet: LBPacket|RowPacket) -> Value|Row,
 	lbunpackChunks: (packet: LBChunkPacket|RowChunks) -> Value|Row,
@@ -450,7 +466,7 @@ export type API = {
 	sqrt: (value: Input) -> Value,
 	square: (value: Input) -> Value,
 	stats: (value: Input) -> {[string]: any},
-	structuralEq: (a: NestedInput | Expression, b: NestedInput | Expression) -> boolean,
+	structuralEq: (a: NestedInput | Expression | OperatorProgram, b: NestedInput | Expression | OperatorProgram) -> boolean,
 	sub: (a: Input,b: Input) -> Value,
 	subInto: (target: Value, a: Input, b: Input) -> Value,
 	subeq: (target: Value, value: Input) -> Value,
@@ -525,26 +541,26 @@ do
 	ApexNum.DEFAULT_MAX_FORMAT_CHARS = 9
 	ApexNum.format = nil :: any
 
-	ApexNum.VERSION = "5.5.0-rc.1"
+	ApexNum.VERSION = "5.7.0-rc.3"
 	ApexNum.Version = ApexNum.VERSION
-	ApexNum.API_VERSION = 16
+	ApexNum.API_VERSION = 19
 	ApexNum.STORAGE_VERSION = 3
-	ApexNum.MATH_VERSION = 10
-	ApexNum.HIERARCHY_VERSION = 2
-	ApexNum.STRING_VERSION = 5
-	ApexNum.FORMAT_VERSION = 15
+	ApexNum.MATH_VERSION = 13
+	ApexNum.HIERARCHY_VERSION = 3
+	ApexNum.STRING_VERSION = 8
+	ApexNum.FORMAT_VERSION = 17
 	ApexNum.LB_VERSION = 3
 	ApexNum.REPRESENTATION = "layered-f64"
-	ApexNum.RELEASE_ID = "20261225-550rc1"
+	ApexNum.RELEASE_ID = "20261225-570rc3"
 	ApexNum.USES_TABLE_VALUES = true
 	ApexNum.USES_METATABLES = true -- frozen coordinate and value metatables
 	ApexNum.USES_BUFFERS = false -- standard AP3 values remain buffer-free
 	ApexNum.HAS_COMPACT_BUFFERS = true
 	ApexNum.COORDINATES_COPY_ON_WRITE = true
 	ApexNum.COORDINATES_FROZEN = true
-	ApexNum.PERFORMANCE_VERSION = 37
-	ApexNum.MATH_CORRECTNESS_VERSION = 25
-	ApexNum.VALIDATION_VERSION = 13
+	ApexNum.PERFORMANCE_VERSION = 39
+	ApexNum.MATH_CORRECTNESS_VERSION = 29
+	ApexNum.VALIDATION_VERSION = 16
 
 	local MIN_NORMAL = 2.2250738585072014e-308
 	local MAX_SAFE_INTEGER = 9007199254740991
@@ -2027,6 +2043,27 @@ do
 		return (sgsub(s,",",""))
 	end
 
+	-- Chained scientific notation is right-associated: 1e1e30 = 10^(10^30).
+	local function chainedScientific(s: string): Value
+		if #s > 4096 then return makeNaN() end
+		local parts = string.split(slower(s), "e")
+		local n = #parts
+		if n > 65 then return makeNaN() end
+		local tail = parts[n]
+		local exponent = tonumber_(tail)
+		if not exponent or abs(exponent) == HUGE or not string.match(tail,"^[+-]?%d+$") then return makeNaN() end
+		local value = fromNumber(exponent)
+		for i=n-1,1,-1 do
+			local head = parts[i]
+			local m = tonumber_(head)
+			if not m or abs(m) == HUGE or sfind(head,"[^%d.+%-]") then return makeNaN() end
+			local power = ApexNum.pow10(value)
+			value = if m == 1 then power else ApexNum.mul(m,power)
+			if isNan(value.Mag) or (policy.limit ~= nil and #value.Layer > (policy.limit :: number)) then return makeNaN() end
+		end
+		return value
+	end
+
 	local function parseString(text: string): Value
 		if typeof_(text) ~= "string" or #text > 100663296 then return makeNaN() end
 		local first = sbyte(text, 1)
@@ -2110,6 +2147,7 @@ do
 					if abs(man) < HUGE and (man ~= 0 or #s < 309) then return fromScientific(man,power) end
 				end
 			end
+			if sfind(s,"[eE]",e+1) or sfind(head,"E",1,true) then return chainedScientific(s) end
 		end
 		local direct = tonumber_(s)
 		if #s >= 309 and (direct == nil or abs(direct) < MIN_NORMAL or abs(direct) == HUGE) then
@@ -2212,12 +2250,15 @@ do
 		return fromScientific(m,ex)
 	end
 
-	function ApexNum.fromString(value: string): Value | Row | NestedHyper | Expression
+	function ApexNum.fromString(value: string): Value | Row | NestedHyper | Expression | OperatorProgram
 		if value == textCache.decimal and value ~= "" then return fromNumber(textCache.number) end
 		if textCache.last == value and textCache.value and textCache.limit == policy.limit then return cloneValue(textCache.value) end
 		if type(value) ~= "string" or #value > 100663296 then return makeNaN() end
 		local first = string.byte(value,1)
 		if first and first <= 32 then value = trim(value); first = sbyte(value,1) end
+		if first == 79 and ssub(value,1,4) == "OP1:" then
+			return ApexNum.Adaptive.Operators.decode(value) or makeNaN()
+		end
 		if first == 65 and (ssub(value,1,4) == "AX1;" or ssub(value,1,4) == "AX2;" or ssub(value,1,4) == "AX3;") then
 			return (ApexNum :: any).Adaptive.decode(value) or makeNaN()
 		end
@@ -2442,11 +2483,17 @@ do
 
 	function ApexNum.isNaN(value: any): boolean
 		local kind = typeof_(value)
+		if kind == "string" then
+			if string.find(value,"^%s*{") then return ApexNum.BEAF.parse(value) == nil end
+			return ApexNum.isNaN(ApexNum.fromString(value))
+		end
 		if kind == "number" then return isNan(value :: number) end
 		if kind == "table" then
 			local t = value :: any
 			if t.__ApexToken == VALUE_TOKEN then return isNan(t.Mag) end
 			if t.Length and R.isRow(t) then return false end
+			local adaptive=(ApexNum :: any).Adaptive
+			if adaptive and adaptive.Operators and adaptive.Operators.isProgram(t) then return false end
 			if t.__ApexToken ~= VALUE_TOKEN and t.Op and (ApexNum :: any).Adaptive.isExpression(t) then return false end
 			if t.__ApexNestedHyper == true and t.__ApexNestedToken == NESTED_HYPER_TOKEN then return false end
 		end
@@ -2455,6 +2502,10 @@ do
 
 	function ApexNum.isFinite(value: any): boolean
 		local kind = typeof_(value)
+		if kind == "string" then
+			if string.find(value,"^%s*{") then return ApexNum.BEAF.parse(value) ~= nil end
+			return ApexNum.isFinite(ApexNum.fromString(value))
+		end
 		if kind == "number" then
 			local n = value :: number
 			return not isNan(n) and not isInf(n)
@@ -2466,6 +2517,8 @@ do
 				return not isNan(m) and m ~= HUGE
 			end
 			if t.Length and R.isRow(t) then return true end
+			local adaptive=(ApexNum :: any).Adaptive
+			if adaptive and adaptive.Operators and adaptive.Operators.isProgram(t) then return true end
 			if t.__ApexToken ~= VALUE_TOKEN and t.Op and (ApexNum :: any).Adaptive.isExpression(t) then
 				if t.Op == "calc" then return R.provenFinite(t) end
 				return t.Op ~= "run" and t.Op ~= "join"
@@ -2476,18 +2529,22 @@ do
 		return not isNan(m) and m ~= HUGE
 	end
 
-	function ApexNum.isZero(value: Input): boolean
+	function ApexNum.isZero(value: any): boolean
+		if type(value) == "table" and value.Length and R.isRow(value) then return false end
+		if type(value) == "string" and string.find(value,"^%s*{") then return false end
 		if typeof_(value) == "number" then return (value :: number) == 0 end
 		if isApexValue(value) then return (value :: Value).Sign == 0 end
-		return coerce(value).Sign == 0
+		return coerce(value :: Input).Sign == 0
 	end
 
-	function ApexNum.isPositive(value: Input): boolean
+	function ApexNum.isPositive(value: any): boolean
+		if type(value) == "table" and value.Length and R.isRow(value) then return true end
+		if type(value) == "string" and string.find(value,"^%s*{") then return ApexNum.BEAF.parse(value) ~= nil end
 		if typeof_(value) == "number" then
 			local n = value :: number
 			return not isNan(n) and n > 0
 		end
-		local x = if isApexValue(value) then value :: Value else coerce(value)
+		local x = if isApexValue(value) then value :: Value else coerce(value :: Input)
 		return not isNan(x.Mag) and x.Sign > 0
 	end
 
@@ -2587,12 +2644,15 @@ do
 		c = coordCmp(a.Count, b.Count)
 		if c ~= 0 then return c end
 		if a.Phase ~= b.Phase then return if a.Phase > b.Phase then 1 else -1 end
-		-- Adjacent exponential layers overlap when the lower exponent itself exceeds 2^53.
-		if #a.Layer == 1 and #b.Layer == 1 and a.Layer[1] ~= b.Layer[1] then
+		-- Adjacent exponential layers overlap near the ordinary compression
+		-- cutoff, including layer zero's last exactly representable safe integers.
+		if a.Layer ~= b.Layer and #a.Layer <= 1 and #b.Layer <= 1 then
+			local al = if #a.Layer == 0 then 0 else a.Layer[1]
+			local bl = if #b.Layer == 0 then 0 else b.Layer[1]
 			local lower,higher,order = a,b,1
-			if a.Layer[1] > b.Layer[1] then lower,higher,order = b,a,-1 end
-			if lower.Mag >= EXP_LIMIT and higher.Layer[1]-lower.Layer[1] == 1 and higher.Mag <= MAX_NATIVE_EXP then
-				local expanded = 10^higher.Mag
+			if al > bl then lower,higher,order = b,a,-1 end
+			if lower.Mag >= EXP_LIMIT and abs(al-bl) == 1 and higher.Mag <= MAX_NATIVE_EXP then
+				local expanded = if higher.Mag == MAX_NATIVE_EXP then 1.7976931348623157e308 else 10^higher.Mag
 				if lower.Mag == expanded then return 0 end
 				return if lower.Mag > expanded then order else -order
 			end
@@ -2999,12 +3059,19 @@ do
 			local n = value :: number
 			if n < 0 or isNan(n) then return makeNaN() end
 			if n == 0 then return makeInfinity(-1) end
-			return fromNumber(log10(n))
+			local y = log10(n)
+			local out = fromNumber(y)
+			return if y == math.floor(y) and 10^y == n then out else withApprox(out)
 		end
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 		if x.Sign < 0 or isNan(x.Mag) then return makeNaN() end
 		if x.Sign == 0 then return makeInfinity(-1) end
-		return log10AbsTrusted(x)
+		local out = log10AbsTrusted(x)
+		if x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < HUGE then
+			local n = log10(x.Mag)
+			if n ~= math.floor(n) or 10^n ~= x.Mag then return withApprox(out) end
+		end
+		return out
 	end
 
 	function ApexNum.ln(value: Input): Value
@@ -3012,16 +3079,16 @@ do
 			local n = value :: number
 			if n < 0 or isNan(n) then return makeNaN() end
 			if n == 0 then return makeInfinity(-1) end
-			return fromNumber(math.log(n))
+			return withApprox(fromNumber(math.log(n)))
 		end
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 		if x.Sign < 0 or isNan(x.Mag) then return makeNaN() end
 		if x.Sign == 0 then return makeInfinity(-1) end
 		if #x.Layer == 0 and #x.Rank == 0 then
 			local n = math.log(x.Mag)
-			return withApproxFrom1(fromNumber(if isReciprocalTrusted(x) then -n else n),x)
+			return withApprox(fromNumber(if isReciprocalTrusted(x) then -n else n))
 		end
-		return mulTrusted(log10AbsTrusted(x), VALUE_LN10)
+		return withApprox(mulTrusted(log10AbsTrusted(x), VALUE_LN10))
 	end
 
 	function ApexNum.log(value: Input, base: Input): Value
@@ -3034,7 +3101,9 @@ do
 				local n = value :: number
 				if n < 0 or b <= 0 or b == 1 or isNan(n) or isNan(b) or isInf(b) then return makeNaN() end
 				if n == 0 then return makeInfinity(if b < 1 then 1 else -1) end
-				return fromNumber(math.log(n) / math.log(b))
+				local v = math.log(n) / math.log(b)
+				local out = fromNumber(v)
+				return if v == math.floor(v) and b^v == n then out else withApprox(out)
 			end
 		end
 
@@ -3051,9 +3120,10 @@ do
 		if #x.Layer == 0 and #x.Rank == 0 and #b.Layer == 0 and #b.Rank == 0 and x.Mag < HUGE and b.Mag < HUGE then
 			local ratio = math.log(x.Mag) / math.log(b.Mag)
 			if isReciprocalTrusted(x) ~= isReciprocalTrusted(b) then ratio = -ratio end
-			return withApproxFrom2(fromNumber(ratio),x,b)
+			local out = withApproxFrom2(fromNumber(ratio),x,b)
+			return if ratio == math.floor(ratio) and (if isReciprocalTrusted(b) then 1/b.Mag else b.Mag)^ratio == (if isReciprocalTrusted(x) then 1/x.Mag else x.Mag) then out else withApprox(out)
 		end
-		return divTrusted(log10AbsTrusted(x), log10AbsTrusted(b))
+		return withApprox(divTrusted(log10AbsTrusted(x), log10AbsTrusted(b)))
 	end
 
 	local function pow10NativeValue(n: number): Value
@@ -3112,9 +3182,18 @@ do
 	end
 
 	function ApexNum.pow10(value: Input): Value
-		if typeof_(value) == "number" then return pow10NativeValue(value :: number) end
-		if isApexValue(value) then return pow10TrustedValue(value :: Value) end
-		return pow10TrustedValue(coerce(value))
+		if typeof_(value) == "number" then
+			local n = value :: number
+			local out = pow10NativeValue(n)
+			return if n ~= math.floor(n) and out.Layer == EMPTY_COORD then withApprox(out) else out
+		end
+		local x = if isApexValue(value) then value :: Value else coerce(value)
+		local out = pow10TrustedValue(x)
+		if out.Layer == EMPTY_COORD then
+			local n = toFiniteNumberOrNil(x)
+			if n ~= nil and n ~= math.floor(n) then return withApprox(out) end
+		end
+		return out
 	end
 
 	local function dominantApprox(a: Value, b: Value, resultSign: number): Value
@@ -3542,13 +3621,15 @@ do
 		return #x.Layer > 0 and x.Mag >= 0 and x.Mag == floor(x.Mag)
 	end
 
-	function ApexNum.isInteger(value: Input): boolean
+	function ApexNum.isInteger(value: any): boolean
+		if type(value) == "table" and value.Length and ApexNum.BEAF.isRow(value) then return true end
+		if type(value) == "string" and string.find(value,"^%s*{") then return ApexNum.BEAF.parse(value) ~= nil end
 		if typeof_(value) == "number" then
 			local n = value :: number
 			return not isNan(n) and not isInf(n) and n == floor(n)
 		end
 		if isApexValue(value) then return isIntegerTrusted(value :: Value) end
-		return isIntegerTrusted(coerce(value))
+		return isIntegerTrusted(coerce(value :: Input))
 	end
 
 	-- Returns 0 for even, 1 for odd, nil when parity cannot be proven from the
@@ -3628,13 +3709,13 @@ do
 	local LOG10_EXP_LIMIT = slot_LOG10_EXP_LIMIT
 	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
 	local MIN_NORMAL = slot_MIN_NORMAL
-	local RANK2_VALUE = slot_RANK2_VALUE
-	local RANK3_VALUE = slot_RANK3_VALUE
+	local _RANK2_VALUE = slot_RANK2_VALUE
+	local _RANK3_VALUE = slot_RANK3_VALUE
 	local VALUE_TOKEN = slot_VALUE_TOKEN
 	local absCmp = slot_absCmp
 	local absTrusted = slot_absTrusted
 	local addTrusted = slot_addTrusted
-	local boxResult = slot_boxResult
+	local _boxResult = slot_boxResult
 	local cloneValue = slot_cloneValue
 	local cmpTrusted = slot_cmpTrusted
 	local coerce = slot_coerce
@@ -3690,8 +3771,15 @@ do
 			local mag = a.Mag
 			if mag >= 1 and mag < EXP_LIMIT then
 				local square = mag * mag
-				if p == 2 then return fromNumber(square) end
-				if square < EXP_LIMIT then return fromNumber(square * (a.Sign * mag)) end
+				if p == 2 then
+					if mag == floor(mag) and square <= MAX_SAFE_INTEGER then return fromNumber(square) end
+					return mulTrusted(a,a)
+				end
+				if square < EXP_LIMIT then
+					local cube = square * (a.Sign * mag)
+					if mag == floor(mag) and abs(cube) <= MAX_SAFE_INTEGER then return fromNumber(cube) end
+					return mulTrusted(mulTrusted(a,a),a)
+				end
 			end
 		end
 		return nil
@@ -3733,6 +3821,7 @@ do
 		if pn ~= nil then
 			if pn == 1 then return cloneValue(a) end
 			if pn == -1 then return recipTrustedValue(a) end
+			if pn == 0.5 then return withApproxFrom1(ApexNum.sqrt(a),p) end
 			if pn == 2 then
 				local out = mulTrusted(a, a)
 				return out
@@ -3769,6 +3858,7 @@ do
 		if a.Sign == 0 then return if p < 0 then makeInfinity(1) else makeZero() end
 		if p == 1 then return cloneValue(a) end
 		if p == -1 then return recipTrustedValue(a) end
+		if p == 0.5 then return ApexNum.sqrt(a) end
 		if p == 2 then return mulTrusted(a, a) end
 		if p == 3 then return mulTrusted(mulTrusted(a, a), a) end
 		local integerP = not isInf(p) and p == floor(p)
@@ -3822,6 +3912,9 @@ do
 			if isNan(a) or isNan(p) then return makeNaN() end
 			if a == 0 then return if p < 0 then makeInfinity(1) else makeZero() end
 			if a < 0 and (isInf(p) or p ~= floor(p)) then return makeNaN() end
+			if p == 0.5 then return ApexNum.sqrt(a) end
+			if p == 2 then return ApexNum.square(a) end
+			if p == 3 then return ApexNum.cube(a) end
 			local native = a ^ p
 			if isNan(native) or isInf(a) or isInf(p) or (abs(native) >= MIN_NORMAL and abs(native) < HUGE) then return fromNumber(native) end
 			return powTrusted(fromNumber(a), fromNumber(p))
@@ -3834,25 +3927,36 @@ do
 		return powTrusted(a, p)
 	end
 
+	local function nativeRootBox(n: number, root: number, degree: number): Value
+		local out = fromNumber(root)
+		if isNan(root) or isInf(root) or root == 0 then return out end
+		-- Small exact integral powers need no intermediate allocation.
+		if root == floor(root) and abs(n) <= MAX_SAFE_INTEGER and (if degree == 2 then root*root else root*root*root) == n then return out end
+		local product = ApexNum.mul(root,root) :: Value
+		if degree == 3 then product = ApexNum.mul(product,root) end
+		if not isApproximateTrusted(product) and ApexNum.toNumber(product) == n then return out end
+		return withApprox(out)
+	end
+
 	function ApexNum.sqrt(value: Input): Value
 		if typeof_(value) == "number" then
 			local n = value :: number
 			if n < 0 then return makeNaN() end
-			return fromNumber(math.sqrt(n))
+			return nativeRootBox(n,math.sqrt(n),2)
 		end
 
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 		if x.Sign < 0 then return makeNaN() end
 		if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT and x.Sign > 0 then
 			local n = x.Sign*x.Mag
-			return fromNumber(math.sqrt(n))
+			return nativeRootBox(n,math.sqrt(n),2)
 		end
 		if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
 			local e = x.Mag * (0.5)
 			if e > 308 and e < HUGE then return makeRawTrusted(1,x.Flags,e,COORD_1) end
 		end
 		local n = toFiniteNumberOrNil(x)
-		if n ~= nil and (n == 0 or abs(n) >= MIN_NORMAL) then return withApproxFrom1(fromNumber(math.sqrt(n)), x) end
+		if n ~= nil and (n == 0 or abs(n) >= MIN_NORMAL) then return withApproxFrom1(nativeRootBox(n,math.sqrt(n),2), x) end
 		local out = pow10TrustedValue(mulTrusted(log10AbsTrusted(x), VALUE_HALF))
 		return withApproxFrom1(out, x)
 	end
@@ -3868,13 +3972,13 @@ do
 	function ApexNum.cbrt(value: Input): Value
 		if typeof_(value) == "number" then
 			local n = value :: number
-			return fromNumber(cubeRoot(n))
+			return nativeRootBox(n,cubeRoot(n),3)
 		end
 
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 		if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
 			local n = x.Sign*x.Mag
-			return fromNumber(cubeRoot(n))
+			return nativeRootBox(n,cubeRoot(n),3)
 		end
 		if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
 			local e = x.Mag / 3
@@ -3885,7 +3989,7 @@ do
 		end
 		local n = toFiniteNumberOrNil(x)
 		if n ~= nil and (n == 0 or abs(n) >= MIN_NORMAL) then
-			return withApproxFrom1(fromNumber(cubeRoot(n)),x)
+			return withApproxFrom1(nativeRootBox(n,cubeRoot(n),3),x)
 		end
 
 		local out = pow10TrustedValue(mulTrusted(log10AbsTrusted(x), VALUE_THIRD))
@@ -3896,55 +4000,33 @@ do
 	function ApexNum.square(value: Input): Value
 		if typeof_(value) == "number" then
 			local n = value :: number
-			local squared = n * n
-			if isNan(squared) or isInf(n) or n == 0 or (abs(squared) >= MIN_NORMAL and abs(squared) < HUGE) then
-				return boxResult(squared)
-			end
-			return powTrusted(fromNumber(n), RANK2_VALUE)
+			return ApexNum.mul(n,n)
 		end
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
-		if x.Sign == 0 and x.Mag == 0 then return makeZero() end
-		if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
-			return boxResult(x.Mag*x.Mag)
-		end
 		if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
-			local e = x.Mag * (2)
+			local e = x.Mag * 2
 			if e > 308 and e < HUGE then return makeRawTrusted(1,x.Flags,e,COORD_1) end
 		end
-		local n = toFiniteNumberOrNil(x)
-		if n ~= nil then
-			local squared = n * n
-			if abs(squared) >= MIN_NORMAL and abs(squared) < HUGE then return withApproxFrom1(fromNumber(squared), x) end
-		end
-		return withApproxFrom1(pow10TrustedValue(mulTrusted(log10AbsTrusted(x), RANK2_VALUE)), x)
+		local fast = smallPower(x,2)
+		if fast ~= nil then return fast end
+		return mulTrusted(x,x)
 	end
 
 	function ApexNum.cube(value: Input): Value
 		if typeof_(value) == "number" then
 			local n = value :: number
-			local cubed = n * n * n
-			if isNan(cubed) or isInf(n) or n == 0 or (abs(cubed) >= MIN_NORMAL and abs(cubed) < HUGE) then
-				return fromNumber(cubed)
-			end
-			return powTrusted(fromNumber(n), RANK3_VALUE)
+			local cubed = n*n*n
+			if abs(cubed) <= MAX_SAFE_INTEGER and n == floor(n) then return fromNumber(cubed) end
+			return ApexNum.mul(ApexNum.mul(n,n),n)
 		end
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
-		if x.Sign == 0 and x.Mag == 0 then return makeZero() end
-		if x.Flags == 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and x.Mag < EXP_LIMIT then
-			local n = x.Sign*x.Mag
-			return fromNumber(n*n*n)
-		end
 		if x.Layer == COORD_1 and x.Rank == EMPTY_COORD and x.Mag > 309 then
-			local e = x.Mag * (3)
+			local e = x.Mag * 3
 			if e > 308 and e < HUGE then return makeRawTrusted(x.Sign,if e > MAX_SAFE_INTEGER then bor(x.Flags,FLAG_APPROXIMATE) else x.Flags,e,COORD_1) end
 		end
-		local n = toFiniteNumberOrNil(x)
-		if n ~= nil then
-			local cubed = n * n * n
-			if abs(cubed) >= MIN_NORMAL and abs(cubed) < HUGE then return withApproxFrom1(fromNumber(cubed), x) end
-		end
-		local out = withApproxFrom1(pow10TrustedValue(mulTrusted(log10AbsTrusted(x), RANK3_VALUE)), x)
-		return if x.Sign < 0 then negTrusted(out) else out
+		local fast = smallPower(x,3)
+		if fast ~= nil then return fast end
+		return mulTrusted(mulTrusted(x,x),x)
 	end
 
 	do
@@ -4328,13 +4410,13 @@ do
 			if n == HUGE then return makeInfinity(1) end
 			if n == -HUGE then return makeZero() end
 			local native = math.exp(n)
-			if native >= MIN_NORMAL and native < HUGE then return fromNumber(native) end
-			return pow10NativeValue(n * INV_LN10)
+			if native >= MIN_NORMAL and native < HUGE then return if n == 0 then makeOne() else withApprox(fromNumber(native)) end
+			return withApprox(pow10NativeValue(n * INV_LN10))
 		end
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 		local n = toFiniteNumberOrNil(x)
 		if n ~= nil then return withApproxFrom1(ApexNum.exp(n),x) end
-		return pow10TrustedValue(mulTrusted(x, VALUE_INV_LN10))
+		return withApprox(pow10TrustedValue(mulTrusted(x, VALUE_INV_LN10)))
 	end
 
 	function ApexNum.exp2(value: Input): Value
@@ -4342,13 +4424,13 @@ do
 			local n = value :: number
 			if isNan(n) then return makeNaN() end
 			local native = 2 ^ n
-			if native >= MIN_NORMAL and native < HUGE then return fromNumber(native) end
-			return pow10NativeValue(n * LOG10_2)
+			if native >= MIN_NORMAL and native < HUGE then return if n == floor(n) then fromNumber(native) else withApprox(fromNumber(native)) end
+			return withApprox(pow10NativeValue(n * LOG10_2))
 		end
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 		local n = toFiniteNumberOrNil(x)
 		if n ~= nil then return withApproxFrom1(ApexNum.exp2(n),x) end
-		return pow10TrustedValue(mulTrusted(x, VALUE_LOG10_2))
+		return withApprox(pow10TrustedValue(mulTrusted(x, VALUE_LOG10_2)))
 	end
 
 	function ApexNum.log2(value: Input): Value
@@ -4356,16 +4438,20 @@ do
 			local n = value :: number
 			if n < 0 or isNan(n) then return makeNaN() end
 			if n == 0 then return makeInfinity(-1) end
-			return fromNumber(math.log(n,2))
+			local m,e = math.frexp(n)
+			if m == 0.5 then return fromNumber(e-1) end
+			return withApprox(fromNumber(math.log(n,2)))
 		end
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
 		if x.Sign < 0 or isNan(x.Mag) then return makeNaN() end
 		if x.Sign == 0 then return makeInfinity(-1) end
 		if #x.Layer == 0 and #x.Rank == 0 then
+			local m,e = math.frexp(x.Mag)
+			if m == 0.5 then return withApproxFrom1(fromNumber(if isReciprocalTrusted(x) then 1-e else e-1),x) end
 			local n = math.log(x.Mag,2)
-			return withApproxFrom1(fromNumber(if isReciprocalTrusted(x) then -n else n),x)
+			return withApprox(fromNumber(if isReciprocalTrusted(x) then -n else n))
 		end
-		return mulTrusted(log10AbsTrusted(x), VALUE_LOG2_10)
+		return withApprox(mulTrusted(log10AbsTrusted(x), VALUE_LOG2_10))
 	end
 
 	function ApexNum.log1p(value: Input): Value
@@ -4374,7 +4460,7 @@ do
 			if isNan(n) or n < -1 then return makeNaN() end
 			if n == -1 then return makeInfinity(-1) end
 			if n == HUGE then return makeInfinity(1) end
-			return fromNumber(log1pStable(n))
+			return withApprox(fromNumber(log1pStable(n)))
 		end
 
 		local x = if typeof_(value) == "table" and (value :: any).__ApexToken == VALUE_TOKEN then value :: Value else coerce(value)
@@ -4389,10 +4475,10 @@ do
 		-- Near -1 use the retained reciprocal denominator directly instead of
 		-- subtracting a rounded reciprocal from 1.
 		if x.Sign < 0 and x.Layer == EMPTY_COORD and x.Rank == EMPTY_COORD and isReciprocalTrusted(x) and x.Mag > 1 and x.Mag < 2 then
-			return withApproxFrom1(fromNumber(math.log((x.Mag - 1) / x.Mag)), x)
+			return withApprox(fromNumber(math.log((x.Mag - 1) / x.Mag)))
 		end
 		local n = toFiniteNumberOrNil(x)
-		if n ~= nil then return withApproxFrom1(fromNumber(log1pStable(n)), x) end
+		if n ~= nil then return withApprox(fromNumber(log1pStable(n))) end
 
 		-- For |x| << 1, log(1+x) = x + O(x^2). This avoids losing x when
 		-- 1+x rounds structurally back to 1.
@@ -4411,7 +4497,7 @@ do
 			if n == HUGE then return makeInfinity(1) end
 			if n == -HUGE then return fromNumber(-1) end
 			local native = expMinusOne(n)
-			if not isInf(native) then return fromNumber(native) end
+			if not isInf(native) then return withApprox(fromNumber(native)) end
 			return ApexNum.sub(ApexNum.exp(n), 1)
 		end
 
@@ -4432,7 +4518,10 @@ do
 		if type(value) == "number" and type(degree) == "number" and degree ~= 0 and abs(degree) < HUGE and abs(value) < HUGE then
 			if value < 0 and (degree % 2 ~= 1 or abs(degree) > MAX_SAFE_INTEGER) then return makeNaN() end
 			local r = abs(value) ^ (1 / degree)
-			if r >= MIN_NORMAL and r < HUGE then return fromNumber(if value < 0 then -r else r) end
+			if r >= MIN_NORMAL and r < HUGE then
+				local out=fromNumber(if value < 0 then -r else r)
+				return if degree==1 or r==1 or (degree>0 and degree==floor(degree) and r==floor(r) and r^degree==abs(value) and abs(value)<=MAX_SAFE_INTEGER) then out else withApprox(out)
+			end
 		end
 		if type(value) == "table" and type(degree) == "table" and value.__ApexToken == VALUE_TOKEN and degree.__ApexToken == VALUE_TOKEN
 			and value.Flags == 0 and degree.Flags == 0 and value.Rank == EMPTY_COORD and degree.Rank == EMPTY_COORD
@@ -4797,13 +4886,15 @@ do
 	end
 
 	-- Factorial ratios use the same code for native and boxed integers.
-	local function stirlingTail(n: number): number
+	local stirlingTail: (number)->number
+	stirlingTail = function(n: number): number
 		local inv = 1/n
 		local z = inv*inv
 		return inv*(1/12+z*(-1/360+z*(1/1260+z*(-1/1680+z/1188))))
 	end
 
-	local function logFactorial(n: number): number
+	local logFactorial: (number)->number
+	logFactorial = function(n: number): number
 		if n < 16 then return logGammaNative(n+1) end
 		return (n+0.5)*math.log(n)-n+HALF_LOG_TWO_PI+stirlingTail(n)
 	end
@@ -5291,7 +5382,13 @@ do
 				end
 			end
 			if rn == 2 and bn == 10 and hn <= MAX_SAFE_INTEGER then
-				return ApexNum.fromLayer(hn - 1, 10, 1)
+				-- A logarithmically compressed height near the safe boundary may
+				-- reconstruct below its original integer. Use the boundary anchor
+				-- as an approximation, not an exact smaller tower.
+				if isApproximateTrusted(heightValue) and #heightValue.Layer == 1 and heightValue.Layer[1] == 1 and heightValue.Mag == math.log10(MAX_SAFE_INTEGER + 1) then
+					return makeRawTrusted(1,FLAG_APPROXIMATE,1e10,coordFromNumber(MAX_SAFE_INTEGER-1))
+				end
+				return withApproxFrom1(ApexNum.fromLayer(hn - 1, 10, 1),heightValue)
 			end
 			if rn == 2 and bn ~= nil and (hn <= MAX_CONTINUOUS_EXPLICIT_STEPS or (bn > 0 and bn < 1 and hn <= MAX_EXPLICIT_ITERATIONS)) then
 				return iteratePowerTowerTrusted(base, makeOne(), hn)
@@ -5305,8 +5402,31 @@ do
 	type continuousArrowTrustedFn = (Value, Value, Value, number) -> Value
 	local continuousArrowTrusted: continuousArrowTrustedFn
 
+	-- In the real convergent interval, ordinary recurrence stays bounded.
+	-- Never promote it into an unrelated enormous hierarchy after 64 steps.
+	-- Above the explicit budget use the bounded iterate as an approximation,
+	-- not an asserted exact fixed point; critical endpoints converge slowly.
+	local CONVERGENT_MIN = math.exp(-math.exp(1))
+	local CONVERGENT_MAX = math.exp(1/math.exp(1))
+	local function boundedTetrNative(base: number, whole: number?, frac: number?): Value?
+		if base < CONVERGENT_MIN or base > CONVERGENT_MAX or base == 1 or (whole ~= nil and whole < 2) then return nil end
+		local steps = if whole ~= nil then math.min(whole,MAX_EXPLICIT_ITERATIONS) else MAX_EXPLICIT_ITERATIONS
+		local out = base^(frac or 0)
+		for _ = 1, steps do
+			local nextValue = base^out
+			if nextValue == out then break end
+			out = nextValue
+		end
+		return withApprox(fromNumber(out))
+	end
+
 	local function continuousTetrTrusted(base: Value, heightValue: Value, depth: number): Value
 		local _, whole, frac = splitNativeHeight(heightValue)
+		local bn = toFiniteNumberOrNil(base)
+		if bn ~= nil then
+			local bounded = boundedTetrNative(bn,whole,frac)
+			if bounded ~= nil then return bounded end
+		end
 		if whole == nil or frac == nil then
 			if isIntegerTrusted(heightValue) then return integerArrowTrusted(base, RANK2_VALUE, heightValue) end
 			return compressArrowContinuous(base, RANK2_VALUE, heightValue, 0)
@@ -5320,7 +5440,6 @@ do
 		if isNan(seed.Mag) then return seed end
 		if whole == 0 then return seed end
 
-		local bn = toFiniteNumberOrNil(base)
 		if bn == 1 then return makeOne() end
 		if bn == 10 then
 			-- iteratedExp has an O(1)/coordinate fast path for base 10.
@@ -5379,7 +5498,7 @@ do
 				local small = smallTower(bn,hn)
 				if small then return fromNumber(small) end
 			end
-			if rankNative == 2 and bn == 10 and hn == floor(hn) and hn <= MAX_SAFE_INTEGER then
+			if rankNative == 2 and bn == 10 and hn == floor(hn) and hn <= MAX_SAFE_INTEGER + 1 then
 				return makeRawTrusted(1, 0, 1e10, coordFromNumber(hn - 2))
 			end
 
@@ -5420,6 +5539,9 @@ do
 	end
 
 	function ApexNum.arrow(base: Input, rank: Input, right: Input): Value
+		if base == 10 and rank == 2 and type(right) == "number" and right == MAX_SAFE_INTEGER + 1 then
+			return fixedArrow(base,right,RANK2_VALUE,COORD_2,2)
+		end
 		if type(base) == "number" and type(right) == "number" and base > 1 and base < EXP_LIMIT and right >= 2 and right < EXP_LIMIT and right == math.floor(right) then
 			if rank == 3 or rank == 4 then
 				if (base == 2 and right == 2) or (rank == 3 and ((base == 2 and right == 3) or (base == 3 and right == 2))) then
@@ -5983,6 +6105,9 @@ do
 		return R.storage(value)
 	end
 	function ApexNum.toString(value: any): string
+		if type(value) == "string" and (sbyte(value,1) or 33) <= 32 then value = trim(value) end
+		if type(value) == "string" and ssub(value,1,4) == "OP1:" then value = ApexNum.fromString(value) end
+		if type(value) == "table" and value.Terms and ApexNum.Adaptive.Operators.isProgram(value) then return assert(ApexNum.Adaptive.Operators.encode(value),"Operator serialization budget") end
 		if type(value) == "string" and sbyte(value,1) == 65 and (ssub(value,1,4) == "AX1;" or ssub(value,1,4) == "AX2;" or ssub(value,1,4) == "AX3;") then value = ApexNum.fromString(value) end
 		if type(value) == "string" and (sbyte(value,1) == 123 or sbyte(value,1) == 66) then value = R.readExpression(trim(value)) end
 		if type(value) == "table" then
@@ -6252,6 +6377,15 @@ do
 		return marker .. limbCountText
 	end
 
+	local function recursiveLabel(marker: string, c: Coord, budget: number): string?
+		if #c ~= 2 or c[2] < 1 or c[2] > 3 or c[2] ~= floor(c[2]) then return nil end
+		local head = marker .. string.rep("E",c[2])
+		if #head >= budget then return nil end
+		local seed = tostring_(c[1])
+		if #head + #seed <= budget then return head .. seed end
+		return nil
+	end
+
 	local function formatHyperCompactTrusted(x: Value, places: number, budget: number): string
 		local prefix = if x.Sign < 0 then "-" else ""
 		local innerBudget = max(1, budget - #prefix)
@@ -6273,11 +6407,15 @@ do
 				end
 				body = marker .. heightText
 			else
+				local detail = recursiveLabel(marker,count,innerBudget)
+				if detail and phase == 0 then return prefix .. detail end
 				local head = marker .. "C"
 				body = head .. compactIntegerForMeta(#count, max(1, innerBudget - #head))
 				if phase ~= 0 and #body + 1 <= innerBudget then body ..= "+" end
 			end
 		else
+			local detail = recursiveLabel("HR",rank,innerBudget)
+			if detail then return prefix .. detail end
 			local head = "HR" .. compactIntegerForMeta(#rank, max(1, innerBudget - 3)) .. ":"
 			body = head .. coordDominantText(rank, max(1, innerBudget - #head))
 		end
@@ -6950,7 +7088,7 @@ do
 		local function precision(p: number?): number
 			return if p==nil then -2 elseif p==0 then 0 else sanitizePlaces(p,3)
 		end
-		local function render(value: NestedInput, style: string, digits: number, budget: number): string
+		local function render(value: NestedInput | Expression | OperatorProgram, style: string, digits: number, budget: number): string
 			local n, lg, negative = 0,0,false
 			if type(value) == "number" then
 				n = abs(value)
@@ -7077,6 +7215,13 @@ do
 		end
 		function ApexNum.format(value: any, places: number?, style: FormatStyle?, maxChars: number?): string
 			local effective=if style==nil then ApexNum.DEFAULT_FORMAT elseif style=="standard" then "standard" else resolve(style)
+			if type(value)=="table" and value.Terms and not value.__ApexToken then
+				local adaptive=(ApexNum :: any).Adaptive
+				if adaptive and adaptive.Operators and adaptive.Operators.isProgram(value) then
+					if effective=="raw" or effective=="exact" then return adaptive.Operators.encode(value) or "invalid" end
+					return adaptive.Operators.format(value,maxChars)
+				end
+			end
 			if type(value) == "string" and sbyte(value,1) == 65 and (ssub(value,1,4) == "AX1;" or ssub(value,1,4) == "AX2;" or ssub(value,1,4) == "AX3;") then value = ApexNum.fromString(value) end
 			if type(value) == "table" and not value.__ApexToken and value.Op and (ApexNum :: any).Adaptive.isExpression(value) then return if effective == "raw" or effective == "exact" then ApexNum.toString(value) else (ApexNum :: any).Adaptive.format(value,maxChars) end
 			if type(value)=="string" and (sbyte(value,1)==123 or sbyte(value,1)==66 or (sbyte(value,1) or 99)<=32) then
@@ -7112,23 +7257,24 @@ do
 			if options.ShowPlus and string.match(result,"^%d") and tonumber_(result)~=0 and #result<budget then result="+"..result end
 			return result
 		end
-		function ApexNum.formatWith(value: NestedInput, options: FormatOptions?): string
+		function ApexNum.formatWith(value: NestedInput | Expression | OperatorProgram, options: FormatOptions?): string
 			if type(options) ~= "table" then return ApexNum.format(value) end
 			local style=resolve(options.Style or options.Notation)
 			local opt=options
 			if options.Style and options.Style~=style then opt=table.clone(options);opt.Style=style
-			elseif not options.Style and options.Notation and options.Notation~=style then opt=table.clone(options);opt.Notation=style end
+			elseif not options.Style and options.Notation and options.Notation~=style then opt=table.clone(options);opt.Notation=style
+			elseif not options.Style and not options.Notation and style~="standard" then opt=table.clone(options);opt.Style=style end
 			local text: string?=nil
 			if opt.SignificantDigits or opt.Rounding or opt.TrailingZeros or opt.Lowercase then text=R.decimalLabel(value,opt) end
 			local result=text or ApexNum.format(value,opt.SignificantDigits or opt.Places or opt.Precision,(opt.Style or opt.Notation) :: any,opt.MaxChars)
 			if opt.Locale or opt.ShowPlus then return decorate(result,opt,style) end
 			return result
 		end
-		function ApexNum.compileFormatter(options: FormatOptions?): (NestedInput) -> string
+		function ApexNum.compileFormatter(options: FormatOptions?): (NestedInput | Expression | OperatorProgram) -> string
 			local opt: any = if type(options) == "table" then options else {}
 			if opt.SignificantDigits or opt.Rounding or opt.TrailingZeros or opt.Lowercase or opt.Locale or opt.ShowPlus then
 				local settings = table.clone(opt)
-				return function(v: NestedInput): string return ApexNum.formatWith(v,settings) end
+				return function(v: NestedInput | Expression | OperatorProgram): string return ApexNum.formatWith(v,settings) end
 			end
 			local style = resolve(opt.Style or opt.Notation)
 			local automatic = style == "standard" and opt.Style == nil and opt.Notation == nil
@@ -7137,7 +7283,7 @@ do
 			local digits = precision(places)
 			local budget = budgetFor(style,width)
 			local custom = modern[style]
-			if style=="raw" or style=="exact" then return function(v: NestedInput): string return ApexNum.format(v,places,style :: any,width) end end
+			if style=="raw" or style=="exact" then return function(v: NestedInput | Expression | OperatorProgram): string return ApexNum.format(v,places,style :: any,width) end end
 			local lastNumber, lastText = nil :: number?, ""
 			local lastKind = ""
 			local layerRowLimit = policy.limit
@@ -7146,7 +7292,7 @@ do
 			local lastRounded,lastGroup = -1,-1
 			local cachedUnit = ""
 			local lastBudget, epoch = ApexNum.DEFAULT_MAX_FORMAT_CHARS, limbCache.epoch
-			return function(value: NestedInput): string
+			return function(value: NestedInput | Expression | OperatorProgram): string
 				-- Store only an immutable number and the final label. Never retain a player's table.
 				if epoch ~= limbCache.epoch or lastBudget ~= ApexNum.DEFAULT_MAX_FORMAT_CHARS then
 					lastBudget,epoch = ApexNum.DEFAULT_MAX_FORMAT_CHARS,limbCache.epoch
@@ -7154,7 +7300,10 @@ do
 					lastNumber,lastGroup,lastRounded,lastText,cachedUnit = nil,-1,-1,"",""
 					layerMag = -1
 				end
-				if type(value)=="string" and (automatic or sbyte(value,1)==123 or (sbyte(value,1) or 99)<=32) then
+				if type(value)=="table" and (((value :: any).Op and (ApexNum :: any).Adaptive.isExpression(value)) or ((value :: any).Terms and (ApexNum :: any).Adaptive.Operators.isProgram(value))) then
+					return ApexNum.format(value,places,style :: any,width)
+				end
+				if type(value)=="string" and (automatic or sbyte(value,1)==123 or (sbyte(value,1) or 99)<=32 or ssub(value,1,4)=="AX1;" or ssub(value,1,4)=="AX2;" or ssub(value,1,4)=="AX3;") then
 					return ApexNum.format(value,places,if automatic then nil else style :: any,width)
 				end
 				local key = nil
@@ -7224,9 +7373,9 @@ do
 	local boxResult = slot_boxResult
 	local cmpTrusted = slot_cmpTrusted
 	local coordFromNumber = slot_coordFromNumber
-	local fromNumber = slot_fromNumber
-	local isNan = slot_isNan
-	local isReciprocalTrusted = slot_isReciprocalTrusted
+	local _fromNumber = slot_fromNumber
+	local _isNan = slot_isNan
+	local _isReciprocalTrusted = slot_isReciprocalTrusted
 	local __k_RANK4_VALUE = slot_k_RANK4_VALUE
 	local __k_VALUE_LN10 = slot_k_VALUE_LN10
 	local __k_continuousArrowTrusted = slot_k_continuousArrowTrusted
@@ -7236,15 +7385,15 @@ do
 	local __k_pow10TrustedValue = slot_k_pow10TrustedValue
 	local __k_powTrusted = slot_k_powTrusted
 	local __k_roundedBox = slot_k_roundedBox
-	local log10AbsTrusted = slot_log10AbsTrusted
-	local makeInfinity = slot_makeInfinity
-	local makeNaN = slot_makeNaN
+	local _log10AbsTrusted = slot_log10AbsTrusted
+	local _makeInfinity = slot_makeInfinity
+	local _makeNaN = slot_makeNaN
 	local makeRawTrusted = slot_makeRawTrusted
 	local mulTrusted = slot_mulTrusted
 	local powNativeExponentTrusted = slot_powNativeExponentTrusted
-	local withApproxFrom1 = slot_withApproxFrom1
+	local _withApproxFrom1 = slot_withApproxFrom1
 	local RANK4_VALUE = __k_RANK4_VALUE
-	local VALUE_LN10 = __k_VALUE_LN10
+	local _VALUE_LN10 = __k_VALUE_LN10
 	local continuousArrowTrusted = __k_continuousArrowTrusted
 	local divTrusted = __k_divTrusted
 	local integerArrowTrusted = __k_integerArrowTrusted
@@ -7305,20 +7454,9 @@ do
 		pow = function(a: Value, b: Value): Value return powTrusted(a, b) end,
 		powNumber = function(a: Value, exponent: number): Value return powNativeExponentTrusted(a, exponent) end,
 		pow10 = function(a: Value): Value return pow10TrustedValue(a) end,
-		log10 = function(a: Value): Value
-			if a.Sign < 0 or isNan(a.Mag) then return makeNaN() end
-			if a.Sign == 0 then return makeInfinity(-1) end
-			return log10AbsTrusted(a)
-		end,
-		ln = function(a: Value): Value
-			if a.Sign < 0 or isNan(a.Mag) then return makeNaN() end
-			if a.Sign == 0 then return makeInfinity(-1) end
-			if a.Layer == EMPTY_COORD and a.Rank == EMPTY_COORD then
-				local n = math.log(a.Mag)
-				return withApproxFrom1(fromNumber(if isReciprocalTrusted(a) then -n else n),a)
-			end
-			return mulTrusted(log10AbsTrusted(a), VALUE_LN10)
-		end,
+		log10 = function(a: Value): Value return ApexNum.log10(a) end,
+		ln = function(a: Value): Value return ApexNum.ln(a) end,
+
 		cmp = cmpTrusted,
 		eq = function(x: Value,y: Value): boolean return cmpTrusted(x,y) == 0 end,
 		lt = function(x: Value,y: Value): boolean return cmpTrusted(x,y) < 0 end,
@@ -7329,6 +7467,7 @@ do
 		tetr = function(base: Value, height: Value): Value
 			if base.Flags == 0 and height.Flags == 0 and base.Layer == EMPTY_COORD and height.Layer == EMPTY_COORD and base.Rank == EMPTY_COORD and height.Rank == EMPTY_COORD and base.Sign > 0 and height.Sign > 0 and base.Mag > 1 and base.Mag < EXP_LIMIT and height.Mag >= 2 and height.Mag < EXP_LIMIT and height.Mag == floor(height.Mag) then
 				if base.Mag == 10 then return makeRawTrusted(1,0,1e10,coordFromNumber(height.Mag-2)) end
+				if base.Mag <= 1.4446678610097661 then return ApexNum.tetr(base.Mag,height.Mag) end
 				return integerArrowTrusted(base,RANK2_VALUE,height)
 			end
 			return continuousArrowTrusted(base, RANK2_VALUE, height, 0)
@@ -7365,9 +7504,15 @@ do
 	local estimatedValueBytes = __k_estimatedValueBytes
 	local formatNestedExpression = __k_formatNestedExpression
 	function ApexNum.inspect(value: any): {[string]: any}
-		if type(value) == "table" and not value.__ApexToken and value.Op and (ApexNum :: any).Adaptive.isExpression(value) then
+		if type(value) == "table" and value.Terms and ApexNum.Adaptive.Operators.isProgram(value) then
+			local O = ApexNum.Adaptive.Operators
+			local stats = O.stats(value)
+			local wire,reason = O.encode(value)
+			return {Version=ApexNum.VERSION,Kind="operators",Symbolic=true,PhysicalTerms=stats.PhysicalTerms,Depth=stats.MaxExpressionDepth,Bytes=if wire then #wire else nil,Reason=reason,Text=O.format(value,80)}
+		end
+		if type(value) == "table" and not (value :: any).__ApexToken and (value :: any).Op and (ApexNum :: any).Adaptive.isExpression(value) then
 			local wire,reason = (ApexNum :: any).Adaptive.encode(value)
-			return {Version=ApexNum.VERSION,Kind=value.Op,Depth=value.Depth,Symbolic=value.Op ~= "int",Bytes=if wire then #wire else nil,Reason=reason,Text=(ApexNum :: any).Adaptive.format(value)}
+			return {Version=ApexNum.VERSION,Kind=(value :: any).Op,Depth=(value :: any).Depth,Symbolic=(value :: any).Op ~= "int",Bytes=if wire then #wire else nil,Reason=reason,Text=(ApexNum :: any).Adaptive.format(value)}
 		end
 		if R.isRow(value) then return {Version=ApexNum.VERSION,Kind="row",Symbolic=true,Length=(value :: Row).Length,Runs=(value :: Row).Runs,Text=R.rowFormat(value)} end
 		if isNestedHyperValue(value) then
@@ -7796,7 +7941,14 @@ do
 		return payload
 	end
 
-	function ApexNum.lbscore(value: Input|Row): number?
+	function ApexNum.lbscore(value: any): number?
+		if type(value) == "table" and not value.__ApexToken then
+			local G = ApexNum.Adaptive
+			if G.isExpression(value) or G.Operators.isProgram(value) or ApexNum.isSymbolic(value) and not R.isRow(value) then return nil end
+		elseif type(value) == "string" then
+			local pre = string.sub(value,1,4)
+			if pre == "OP1:" or pre == "AX1;" or pre == "AX2;" or pre == "AX3;" or string.sub(value,1,3) == "BN1" then return nil end
+		end
 		if rowInput(value) then return rowScore(if type(value)=="string" then assert(ApexNum.BEAF.parse(trim(value))) else value) end
 		return leaderboardScoreTrusted(coerce(value :: Input))
 	end
@@ -8658,6 +8810,11 @@ do
 		local x = if type(a)=="string" and string.find(a,"^%s*{") then ApexNum.BEAF.parse(a) else a
 		local y = if type(b)=="string" and string.find(b,"^%s*{") then ApexNum.BEAF.parse(b) else b
 		if x==nil or y==nil then return nil,"invalid-row" end
+		local G=ApexNum.Adaptive
+		if G.Operators.isProgram(x) then return G.Operators.compare(x,y) end
+		if G.Operators.isProgram(y) then return nil,"mixed-domains" end
+		if G.isExpression(x) then return G.compare(x,y) end
+		if G.isExpression(y) then return nil,"mixed-domains" end
 		if R.isRow(x) or R.isRow(y) then
 			if not R.isRow(x) or not R.isRow(y) then return nil,"mixed-domains" end
 			return ApexNum.BEAF.compare(x,y)
@@ -8788,6 +8945,53 @@ do
 		return true, nil
 	end
 
+	-- Representation validity is separate from numerical finiteness: canonical
+	-- IEEE NaN/infinity boxes validate, while malformed strings do not.
+	local function validInput(value: any, deep: boolean?): boolean
+		if type(value) == "number" then return true end
+		if type(value) == "string" then
+			if string.match(value :: string,"^%s*[Nn][Aa][Nn]%s*$") ~= nil then return true end
+			local ok, parsed = pcall(ApexNum.fromString,value)
+			if not ok or ApexNum.isNaN(parsed) then return false end
+			value = parsed
+		end
+		if type(value) ~= "table" then return false end
+		if value.__ApexToken == VALUE_TOKEN then return ApexNum.validate(value,deep == true) == true end
+		local row = R.isRow :: (any)->boolean
+		if row(value) then return true end
+		local adaptive = ApexNum.Adaptive
+		if adaptive and (adaptive.isExpression(value) or (adaptive.Operators and adaptive.Operators.isProgram(value))) then return true end
+		if isNestedHyperValue(value) then
+			local depth = value.Depth
+			if type(depth) ~= "number" or depth < 1 or depth > 1048576 or depth ~= floor(depth) then return false end
+			while isNestedHyperValue(value) do
+				if value.Depth ~= depth or not ApexNum.validate(value.Base,deep == true) or not ApexNum.validate(value.Rank,deep == true) then return false end
+				if not ApexNum.isFinite(value.Base) or not ApexNum.gt(value.Base,1) or not ApexNum.isInteger(value.Rank) or not ApexNum.gte(value.Rank,2) then return false end
+				value = value.Height
+				depth -= 1
+				if depth < 0 then return false end
+			end
+			return depth == 0 and (row(value) or (ApexNum.validate(value,deep == true) and ApexNum.hasHyper(value) and ApexNum.isFinite(value)))
+		end
+		return false
+	end
+	function ApexNum.isValid(value: any, deep: boolean?): boolean
+		return validInput(value,deep)
+	end
+	function ApexNum.isInfinite(value: any): boolean
+		return ApexNum.isInfinity(value)
+	end
+	-- Exactness is the retained representation's precision status. Symbolic
+	-- descriptors with no established numeric evaluation are not exact scalars.
+	function ApexNum.isExact(value: any): boolean
+		if type(value) == "string" then
+			local ok, parsed = pcall(ApexNum.fromString,value)
+			if not ok then return false end
+			value = parsed
+		end
+		return validInput(value,true) and ApexNum.isFinite(value) == true and not ApexNum.isSymbolic(value) and not ApexNum.isApproximate(value)
+	end
+
 	function ApexNum.fromTable(value: any): (Value?,string?)
 		local ok,why = ApexNum.validate(value,true)
 		if not ok then return nil,why end
@@ -8799,9 +9003,31 @@ do
 		return value :: Value
 	end
 
-	function ApexNum.structuralEq(a: NestedInput | Expression, b: NestedInput | Expression): boolean
+	function ApexNum.structuralEq(a: NestedInput | Expression | OperatorProgram, b: NestedInput | Expression | OperatorProgram): boolean
+		if type(a) == "string" or type(b) == "string" then
+			local ra = type(a) == "string" and string.find(a,"^%s*{") ~= nil
+			local rb = type(b) == "string" and string.find(b,"^%s*{") ~= nil
+			if type(a) == "string" then
+				local x = ApexNum.tryParse(a,100663296,rb or R.isRow(b))
+				if not x then return false end
+				a = x
+			end
+			if type(b) == "string" then
+				local y = ApexNum.tryParse(b,100663296,ra or R.isRow(a))
+				if not y then return false end
+				b = y
+			end
+		end
 		if type(a) == "table" and (a :: any).__ApexToken ~= VALUE_TOKEN or type(b) == "table" and (b :: any).__ApexToken ~= VALUE_TOKEN then
 			local G = (ApexNum :: any).Adaptive
+			local O = G.Operators
+			if O.isProgram(a) or O.isProgram(b) then
+				if not O.isProgram(a) or not O.isProgram(b) then return false end
+				if a == b then return true end
+				local aw,bw = O.encode(a),O.encode(b)
+				if not aw or not bw then error("Operator comparison work budget exceeded",2) end
+				return aw == bw
+			end
 			if G.isExpression(a) or G.isExpression(b) then
 				if not G.isExpression(a) or not G.isExpression(b) then return false end
 				local equal = R.graphEqual(a,b)
@@ -8830,8 +9056,14 @@ do
 	local MAX_SAFE_INTEGER = slot_MAX_SAFE_INTEGER
 	local fromNumber = slot_fromNumber
 	local hasHyperTrusted = slot_hasHyperTrusted
+	local function call(name: string, ...: any): ...any
+		return ApexNum[name](...)
+	end
+	local function fastCall(name: string, ...: any): ...any
+		return ApexNum.Fast[name](...)
+	end
 	function ApexNum.selfCheck(): (boolean, string?)
-		local recursiveRank = ApexNum.fromRecursiveLayer({10, 1000, 2}, 10)
+		local recursiveRank = call("fromRecursiveLayer",{10, 1000, 2}, 10)
 		local cases: {{any}} = {
 			{"add",5,"add",2, 3},
 			{"sub",3,"sub",7, 4},
@@ -8858,107 +9090,107 @@ do
 		}
 		for _,case in cases do
 			local got = ApexNum[case[1]](table.unpack(case,4))
-			if not ApexNum.eq(got,case[2]) then return false,case[3] end
+			if not call("eq",got,case[2]) then return false,case[3] end
 		end
 		-- Small higher-rank values must never be compressed into a non-native node.
-		if not (ApexNum.toNumber(ApexNum.hex(ApexNum.new(2), ApexNum.new(2))) == 4) then return false, "hex-small-value" end
-		if not (ApexNum.toNumber(ApexNum.Fast.pent(ApexNum.new(2), ApexNum.new(3))) == 65536) then return false, "fast-pent-small" end
-		if not (ApexNum.toNumber(ApexNum.Fast.hex(ApexNum.new(2), ApexNum.new(2))) == 4) then return false, "fast-hex-small" end
-		if not (ApexNum.isApproximate(ApexNum.add("1e1000000", "1e1000000"))) then return false, "layered-add-rounding-flag" end
-		local fractional = ApexNum.new(1.0000000000000002, 1)
-		if not (ApexNum.toNumber(fractional) > 10) then return false, "scientific-no-integer-snapping" end
-		local t05 = ApexNum.tetr(10, 0.5)
-		if not (abs(ApexNum.toNumber(t05) - math.sqrt(10)) < 1e-12) then return false, "decimal-tetr-half" end
-		local t15 = ApexNum.tetr(2, 1.5)
+		if not (call("toNumber",call("hex",call("new",2), call("new",2))) == 4) then return false, "hex-small-value" end
+		if not (call("toNumber",fastCall("pent",call("new",2), call("new",3))) == 65536) then return false, "fast-pent-small" end
+		if not (call("toNumber",fastCall("hex",call("new",2), call("new",2))) == 4) then return false, "fast-hex-small" end
+		if not (call("isApproximate",call("add","1e1000000", "1e1000000"))) then return false, "layered-add-rounding-flag" end
+		local fractional = call("new",1.0000000000000002, 1)
+		if not (call("toNumber",fractional) > 10) then return false, "scientific-no-integer-snapping" end
+		local t05 = call("tetr",10, 0.5)
+		if not (abs(call("toNumber",t05) - math.sqrt(10)) < 1e-12) then return false, "decimal-tetr-half" end
+		local t15 = call("tetr",2, 1.5)
 		local expectedT15 = 2 ^ math.sqrt(2)
-		if not (abs(ApexNum.toNumber(t15) - expectedT15) < 1e-10) then return false, "decimal-tetr-recurrence" end
-		local p15 = ApexNum.pent(2, 1.5)
-		if not (not ApexNum.isNaN(p15)) then return false, "decimal-pentation" end
-		local normalizedCtor = ApexNum.new(1097, 294)
-		if not (ApexNum.eq(normalizedCtor, ApexNum.new(1.097, 297))) then return false, "new-scientific-normalization" end
-		if not (ApexNum.toScientific(normalizedCtor, 4) == "1.097e297") then return false, "new-scientific-output" end
+		if not (abs(call("toNumber",t15) - expectedT15) < 1e-10) then return false, "decimal-tetr-recurrence" end
+		local p15 = call("pent",2, 1.5)
+		if not (not call("isNaN",p15)) then return false, "decimal-pentation" end
+		local normalizedCtor = call("new",1097, 294)
+		if not (call("eq",normalizedCtor, call("new",1.097, 297))) then return false, "new-scientific-normalization" end
+		if not (call("toScientific",normalizedCtor, 4) == "1.097e297") then return false, "new-scientific-output" end
 
 		-- Math4 regression checks.
-		if not (ApexNum.isNaN(ApexNum.ln(-2))) then return false, "ln-negative-domain" end
-		if not (ApexNum.isNaN(ApexNum.log2(-2))) then return false, "log2-negative-domain" end
-		if not (not ApexNum.isPositive(ApexNum.NaN)) then return false, "nan-not-positive" end
-		if not (ApexNum.signum(ApexNum.NaN) ~= ApexNum.signum(ApexNum.NaN)) then return false, "nan-signum" end
-		if not (ApexNum.validate(ApexNum.neg(ApexNum.NaN), true)) then return false, "neg-nan-canonical" end
+		if not (call("isNaN",call("ln",-2))) then return false, "ln-negative-domain" end
+		if not (call("isNaN",call("log2",-2))) then return false, "log2-negative-domain" end
+		if not (not call("isPositive",ApexNum.NaN)) then return false, "nan-not-positive" end
+		if not (call("signum",ApexNum.NaN) ~= call("signum",ApexNum.NaN)) then return false, "nan-signum" end
+		if not (call("validate",call("neg",ApexNum.NaN), true)) then return false, "neg-nan-canonical" end
 
-		local roundedInf = ApexNum.round(ApexNum.POSITIVE_INFINITY)
-		if not (ApexNum.isInfinity(roundedInf) and not ApexNum.isApproximate(roundedInf)) then return false, "round-infinity" end
+		local roundedInf = call("round",ApexNum.POSITIVE_INFINITY)
+		if not (call("isInfinity",roundedInf) and not call("isApproximate",roundedInf)) then return false, "round-infinity" end
 
-		if not (ApexNum.eq(ApexNum.iteratedLog(ApexNum.fromScientific(1, -1000), 1, 10), -1000)) then return false, "iterated-log-reciprocal" end
+		if not (call("eq",call("iteratedLog",call("fromScientific",1, -1000), 1, 10), -1000)) then return false, "iterated-log-reciprocal" end
 
-		if not (ApexNum.parity(42) == 0 and ApexNum.parity(43) == 1) then return false, "parity" end
+		if not (call("parity",42) == 0 and call("parity",43) == 1) then return false, "parity" end
 
-		if not (abs(ApexNum.toNumber(ApexNum.log1p(1e-8)) - math.log(1 + 1e-8)) < 1e-12) then return false, "log1p" end
-		if not (abs(ApexNum.toNumber(ApexNum.expm1(1e-8)) - (math.exp(1e-8) - 1)) < 1e-12) then return false, "expm1" end
-		if not (ApexNum.isInfinity(ApexNum.harmonicMean({ApexNum.POSITIVE_INFINITY, ApexNum.POSITIVE_INFINITY}))) then return false, "harmonic-infinity" end
+		if not (abs(call("toNumber",call("log1p",1e-8)) - math.log(1 + 1e-8)) < 1e-12) then return false, "log1p" end
+		if not (abs(call("toNumber",call("expm1",1e-8)) - (math.exp(1e-8) - 1)) < 1e-12) then return false, "expm1" end
+		if not (call("isInfinity",call("harmonicMean",{ApexNum.POSITIVE_INFINITY, ApexNum.POSITIVE_INFINITY}))) then return false, "harmonic-infinity" end
 
-		if not (ApexNum.isInfinity(ApexNum.gamma(ApexNum.POSITIVE_INFINITY))) then return false, "gamma-positive-infinity" end
-		if not (ApexNum.isInfinity(ApexNum.logGamma(ApexNum.POSITIVE_INFINITY))) then return false, "loggamma-positive-infinity" end
+		if not (call("isInfinity",call("gamma",ApexNum.POSITIVE_INFINITY))) then return false, "gamma-positive-infinity" end
+		if not (call("isInfinity",call("logGamma",ApexNum.POSITIVE_INFINITY))) then return false, "loggamma-positive-infinity" end
 
 		local tiny = 5e-324
 		if tiny > 0 then
-			if not (ApexNum.toNumber(ApexNum.fromNumber(tiny)) > 0) then return false, "subnormal-roundtrip" end
+			if not (call("toNumber",call("fromNumber",tiny)) > 0) then return false, "subnormal-roundtrip" end
 		end
-		if not (ApexNum.isNaN(ApexNum.root(16, HUGE))) then return false, "root-infinite-degree" end
-		if not (ApexNum.eq(ApexNum.mod(ApexNum.fromScientific(1, 1000), 2), 0)) then return false, "symbolic-mod-two" end
+		if not (call("isNaN",call("root",16, HUGE))) then return false, "root-infinite-degree" end
+		if not (call("eq",call("mod",call("fromScientific",1, 1000), 2), 0)) then return false, "symbolic-mod-two" end
 
-		local hugeBase = ApexNum.fromScientific(1, 3000)
-		local hugeBaseHyper = ApexNum.arrow(hugeBase, 2, 100)
+		local hugeBase = call("fromScientific",1, 3000)
+		local hugeBaseHyper = call("arrow",hugeBase, 2, 100)
 		if not (hasHyperTrusted(hugeBaseHyper) and #hugeBaseHyper.Layer > 0) then return false, "hyper-base-layer-preserved" end
-		if not (ApexNum.parity(hugeBaseHyper) == 0) then return false, "layered-hyper-base-parity" end
+		if not (call("parity",hugeBaseHyper) == 0) then return false, "layered-hyper-base-parity" end
 
-		if not (ApexNum.isInfinity(ApexNum.arrow(ApexNum.POSITIVE_INFINITY, 2, 2))) then return false, "hyper-infinite-base" end
-		local nonIntegerRank = ApexNum.fromRecursiveLayer({10, 1000, 2}, 1.5)
-		if not (ApexNum.isNaN(ApexNum.arrow(10, nonIntegerRank, 2))) then return false, "symbolic-rank-integer-domain" end
+		if not (call("isInfinity",call("arrow",ApexNum.POSITIVE_INFINITY, 2, 2))) then return false, "hyper-infinite-base" end
+		local nonIntegerRank = call("fromRecursiveLayer",{10, 1000, 2}, 1.5)
+		if not (call("isNaN",call("arrow",10, nonIntegerRank, 2))) then return false, "symbolic-rank-integer-domain" end
 
-		local recursive = ApexNum.fromRecursiveLayer({10, MAX_SAFE_INTEGER, 1}, 10)
-		local valid, validationReason = ApexNum.validate(recursive, true)
+		local recursive = call("fromRecursiveLayer",{10, MAX_SAFE_INTEGER, 1}, 10)
+		local valid, validationReason = call("validate",recursive, true)
 		if not valid then return false, "recursive-" .. tostring_(validationReason) end
 
-		local text = ApexNum.toString(recursive)
-		local parsed = ApexNum.fromString(text)
-		if not (ApexNum.structuralEq(recursive, parsed :: Value)) then return false, "string-roundtrip" end
+		local text = call("toString",recursive)
+		local parsed = call("fromString",text)
+		if not (call("structuralEq",recursive, parsed :: Value)) then return false, "string-roundtrip" end
 
-		local score, payload = ApexNum.lbencode(recursive)
-		if not (ApexNum.lbvalidateScore(score)) then return false, "lb-score" end
-		local decoded = ApexNum.lbdecode(score, payload)
-		if not (ApexNum.structuralEq(recursive, decoded)) then return false, "lb-roundtrip" end
+		local score, payload = call("lbencode",recursive)
+		if not (call("lbvalidateScore",score)) then return false, "lb-score" end
+		local decoded = call("lbdecode",score, payload)
+		if not (call("structuralEq",recursive, decoded)) then return false, "lb-roundtrip" end
 
 		-- SpeedCore2 regression checks: optimized wrappers must remain structurally
 		-- equivalent to the generic hierarchy path.
-		if not (ApexNum.structuralEq(ApexNum.tetr(10, 10), ApexNum.arrow(10, 2, 10))) then return false, "speedcore2-tetr-wrapper" end
-		if not (ApexNum.structuralEq(ApexNum.pent(10, 2.5), ApexNum.arrow(10, 3, 2.5))) then return false, "speedcore2-pent-wrapper" end
-		if not (ApexNum.structuralEq(ApexNum.hex(10, 2.5), ApexNum.arrow(10, 4, 2.5))) then return false, "speedcore2-hex-wrapper" end
-		if not (ApexNum.structuralEq(ApexNum.pow10(1000), ApexNum.pow10(fromNumber(1000)))) then return false, "speedcore2-pow10-kernel" end
-		local nested = ApexNum.pentNested(10, ApexNum.pentNested(10, 3))
-		if not (ApexNum.format(nested) == "PP3") then return false, "speedcore2-nested-format" end
+		if not (call("structuralEq",call("tetr",10, 10), call("arrow",10, 2, 10))) then return false, "speedcore2-tetr-wrapper" end
+		if not (call("structuralEq",call("pent",10, 2.5), call("arrow",10, 3, 2.5))) then return false, "speedcore2-pent-wrapper" end
+		if not (call("structuralEq",call("hex",10, 2.5), call("arrow",10, 4, 2.5))) then return false, "speedcore2-hex-wrapper" end
+		if not (call("structuralEq",call("pow10",1000), call("pow10",fromNumber(1000)))) then return false, "speedcore2-pow10-kernel" end
+		local nested = call("pentNested",10, call("pentNested",10, 3))
+		if not (call("format",nested) == "PP3") then return false, "speedcore2-nested-format" end
 
-		local ha, hb = ApexNum.fromScientific(2.345, 1000), ApexNum.fromScientific(7.89, 999)
-		local aa = {ha, ApexNum.neg(ha)}
-		local bb = {hb, ApexNum.neg(hb)}
+		local ha, hb = call("fromScientific",2.345, 1000), call("fromScientific",7.89, 999)
+		local aa = {ha, call("neg",ha)}
+		local bb = {hb, call("neg",hb)}
 		for i = 1, 2 do
 			for j = 1, 2 do
 				local x, y = aa[i], bb[j]
-				local quotient, remainder = ApexNum.divmod(x, y)
+				local quotient, remainder = call("divmod",x, y)
 				local want = if i == j then 2 else -3
-				local ratio = ApexNum.toNumber(ApexNum.div(remainder, y))
+				local ratio = call("toNumber",call("div",remainder, y))
 				local expected = if i == j then 23.45 / 7.89 - 2 else 3 - 23.45 / 7.89
-				if not (ApexNum.toNumber(quotient) == want and ApexNum.isApproximate(remainder) and abs(ratio - expected) < 1e-9) then return false, "log-divmod-sign" end
-				if not (ApexNum.structuralEq(remainder, ApexNum.mod(x, y))) then return false, "log-mod-consistency" end
-				local truncRem = ApexNum.rem(x, y)
-				if not (ApexNum.isApproximate(truncRem) == true and truncRem.Sign == x.Sign and abs(ApexNum.toNumber(ApexNum.div(ApexNum.abs(truncRem), hb)) - (23.45 / 7.89 - 2)) < 1e-9) then return false, "log-rem-sign" end
+				if not (call("toNumber",quotient) == want and call("isApproximate",remainder) and abs(ratio - expected) < 1e-9) then return false, "log-divmod-sign" end
+				if not (call("structuralEq",remainder, call("mod",x, y))) then return false, "log-mod-consistency" end
+				local truncRem = call("rem",x, y)
+				if not (call("isApproximate",truncRem) == true and truncRem.Sign == x.Sign and abs(call("toNumber",call("div",call("abs",truncRem), hb)) - (23.45 / 7.89 - 2)) < 1e-9) then return false, "log-rem-sign" end
 			end
 		end
-		if not (ApexNum.isNaN(ApexNum.fract(ha)) and ApexNum.isZero(ApexNum.fract(ApexNum.fromScientific(1, 1000)))) then return false, "fract-retained-precision" end
-		if not (ApexNum.formatNested(ha, 0, 4, 32) == ApexNum.formatStandard(ha, 4, 32)) then return false, "nested-ordinary-fallback" end
-		if not (ApexNum.formatNested(ApexNum.pentNested(10, ApexNum.pent(10, 3)), 0, 4, 32) ~= "NaN") then return false, "nested-node-format" end
-		local near = ApexNum.fromScientific(2, 1000)
-		local divisor = ApexNum.fromScientific(1, 1000)
-		if not (ApexNum.isNaN(ApexNum.mod(near, divisor))) then return false, "log-mod-ambiguous-boundary" end
+		if not (call("isNaN",call("fract",ha)) and call("isZero",call("fract",call("fromScientific",1, 1000)))) then return false, "fract-retained-precision" end
+		if not (call("formatNested",ha, 0, 4, 32) == call("formatStandard",ha, 4, 32)) then return false, "nested-ordinary-fallback" end
+		if not (call("formatNested",call("pentNested",10, call("pent",10, 3)), 0, 4, 32) ~= "NaN") then return false, "nested-node-format" end
+		local near = call("fromScientific",2, 1000)
+		local divisor = call("fromScientific",1, 1000)
+		if not (call("isNaN",call("mod",near, divisor))) then return false, "log-mod-ambiguous-boundary" end
 		return true, nil
 	end
 
@@ -9026,49 +9258,8 @@ do
 		return "C_recursive[" .. tostring_(max(1, n)) .. " limbs] independently usable for layer/rank/count"
 	end
 
-	function ApexNum.benchmark(iterationsValue: number?): {[string]: number}
-		local iterations = sanitizeIntegerOption(iterationsValue, 100000, 1, 1000000)
-		local a = fromNumber(123456.75)
-		local b = fromNumber(9876.5)
-		local huge = ApexNum.fromRecursiveLayer({10, MAX_SAFE_INTEGER, 1}, 10)
-		local structural = ApexNum.toString(huge)
-		local score, payload = ApexNum.lbencode(huge)
-		local out: {[string]: number} = {Iterations = iterations}
-		local sink: any = nil
-
-		local function bench(name: string, count: number, fn: () -> any)
-			local warm = min(count, 5000)
-			for _ = 1, warm do sink = fn() end
-			local t = os.clock()
-			for _ = 1, count do sink = fn() end
-			out[name] = os.clock() - t
-		end
-
-		bench("FromNumber", iterations, function() return fromNumber(123456.75) end)
-		bench("Clone", iterations, function() return cloneValue(huge) end)
-		bench("AddNative", iterations, function() return ApexNum.add(a, b) end)
-		bench("SubNative", iterations, function() return ApexNum.sub(a, b) end)
-		bench("MulNative", iterations, function() return ApexNum.mul(a, b) end)
-		bench("DivNative", iterations, function() return ApexNum.div(a, b) end)
-		bench("CompareNative", iterations, function() return ApexNum.cmp(a, b) end)
-		bench("CompareRecursive", iterations, function() return ApexNum.cmp(huge, huge) end)
-		bench("FormatNative", iterations, function() return ApexNum.format(a) end)
-
-		local parseIterations = min(iterations, 100000)
-		bench("ParseStructural", parseIterations, function() return ApexNum.fromString(structural) end)
-		bench("ToStringStructural", parseIterations, function() return ApexNum.toString(huge) end)
-		bench("LBScore", parseIterations, function() return ApexNum.lbscore(huge) end)
-		bench("LBDecode", min(parseIterations, 10000), function() return ApexNum.lbdecode(score, payload) end)
-
-		if sink == nil then out.Sink = 0 end
-		return out
-	end
-
-	function ApexNum.benchmarkDetailed(iterationsValue: number?, samplesValue: number?): {[string]: any}
-		local iterations = sanitizeIntegerOption(iterationsValue, 100000, 100, 1000000)
-		local sampleCount = sanitizeIntegerOption(samplesValue, 5, 3, 9)
-		if sampleCount % 2 == 0 then sampleCount += 1 end
-
+	local function runBenchmarks(iterations: number, sampleCount: number): any
+		local detailed = sampleCount > 0
 		local a = fromNumber(123456.75)
 		local b = fromNumber(9876.5)
 		local huge = ApexNum.fromRecursiveLayer({10, MAX_SAFE_INTEGER, 1}, 10)
@@ -9081,6 +9272,12 @@ do
 			local warm = min(count, 5000)
 			for _ = 1, warm do sink = fn() end
 
+			if not detailed then
+				local t = os.clock()
+				for _ = 1, count do sink = fn() end
+				results[name] = os.clock() - t
+				return
+			end
 			local samples: {number} = tcreate(sampleCount) :: {number}
 			for sample = 1, sampleCount do
 				local t = os.clock()
@@ -9101,30 +9298,44 @@ do
 		end
 
 		measure("FromNumber", iterations, function() return fromNumber(123456.75) end)
-		measure("CloneRecursive", iterations, function() return cloneValue(huge) end)
-		measure("CmpNative", iterations, function() return ApexNum.cmp(a, b) end)
-		measure("CmpRecursiveSelf", iterations, function() return ApexNum.cmp(huge, huge) end)
-		measure("AddNative", iterations, function() return ApexNum.add(a, b) end)
-		measure("SubNative", iterations, function() return ApexNum.sub(a, b) end)
-		measure("MulNative", iterations, function() return ApexNum.mul(a, b) end)
-		measure("DivNative", iterations, function() return ApexNum.div(a, b) end)
-		measure("PowNative", iterations, function() return ApexNum.pow(2, 20) end)
+		measure(if detailed then "CloneRecursive" else "Clone", iterations, function() return cloneValue(huge) end)
+		local function comparisons()
+			measure(if detailed then "CmpNative" else "CompareNative", iterations, function() return ApexNum.cmp(a,b) end)
+			measure(if detailed then "CmpRecursiveSelf" else "CompareRecursive", iterations, function() return ApexNum.cmp(huge,huge) end)
+		end
+		if detailed then comparisons() end
+		measure("AddNative", iterations, function() return ApexNum.add(a,b) end)
+		measure("SubNative", iterations, function() return ApexNum.sub(a,b) end)
+		measure("MulNative", iterations, function() return ApexNum.mul(a,b) end)
+		measure("DivNative", iterations, function() return ApexNum.div(a,b) end)
+		if detailed then measure("PowNative", iterations, function() return ApexNum.pow(2,20) end) else comparisons() end
 		measure("FormatNative", iterations, function() return ApexNum.format(a) end)
-
-		local parseIterations = min(iterations, 100000)
-		measure("ToStringRecursive", parseIterations, function() return ApexNum.toString(huge) end)
-		measure("ParseRecursive", parseIterations, function() return ApexNum.fromString(structural) end)
-		measure("LBScore", parseIterations, function() return ApexNum.lbscore(huge) end)
-		measure("LBEncode", min(parseIterations, 25000), function() return ApexNum.lbencode(huge) end)
-		measure("LBDecode", min(parseIterations, 10000), function() return ApexNum.lbdecode(score, payload) end)
-
-		return {
-			Version = ApexNum.VERSION,
-			Iterations = iterations,
-			Samples = sampleCount,
-			Results = results,
-			SinkUsed = sink ~= nil,
-		}
+		local count = min(iterations,100000)
+		local function parse() return ApexNum.fromString(structural) end
+		local function write() return ApexNum.toString(huge) end
+		if detailed then
+			measure("ToStringRecursive",count,write)
+			measure("ParseRecursive",count,parse)
+		else
+			measure("ParseStructural",count,parse)
+			measure("ToStringStructural",count,write)
+		end
+		measure("LBScore",count,function() return ApexNum.lbscore(huge) end)
+		if detailed then measure("LBEncode",min(count,25000),function() return ApexNum.lbencode(huge) end) end
+		measure("LBDecode",min(count,10000),function() return ApexNum.lbdecode(score,payload) end)
+		if not detailed then
+			results.Iterations = iterations
+			if sink == nil then results.Sink = 0 end
+			return results
+		end
+		return {Version=ApexNum.VERSION,Iterations=iterations,Samples=sampleCount,Results=results,SinkUsed=sink~=nil}
+	end
+	function ApexNum.benchmark(iterationsValue: number?): {[string]: number}
+		return runBenchmarks(sanitizeIntegerOption(iterationsValue,100000,1,1000000),0)
+	end
+	function ApexNum.benchmarkDetailed(iterationsValue: number?, samplesValue: number?): {[string]: any}
+		local samples = sanitizeIntegerOption(samplesValue,5,3,9)
+		return runBenchmarks(sanitizeIntegerOption(iterationsValue,100000,100,1000000),samples + 1 - samples%2)
 	end
 
 	local function assignInto(target: Value, out: Value): Value
@@ -9501,7 +9712,7 @@ do
 			DefaultCoordinateLimbLimit = DEFAULT_COORD_LIMB_LIMIT,
 			LBScoreLimit = ApexNum.LB_SCORE_LIMIT,
 			ProductionMath = false,
-			MathCorrectness = false, AdaptiveVersion = 3, ExtendedGraphWire = "AX3", GraphWire = "AX1",
+			MathCorrectness = false, AdaptiveVersion = 4, OperatorWire = "OP1", ExtendedGraphWire = "AX3", GraphWire = "AX1",
 			ArithmeticGraphWire = "AX2", SaveWire = "AS1",
 			MathCorrectnessVersion = ApexNum.MATH_CORRECTNESS_VERSION, AuthenticatedValues = false,
 			BinaryVersion = 2,
@@ -9515,7 +9726,7 @@ do
 			.." SubnormalRoundTrip HyperCountFastPath StableNearZeroMath ContinuousHyper DecimalTetration DecimalPentation"
 			.." DecimalHexation DecimalArbitraryArrowHeight HyperPhaseStorage AP3 LB3 LB2"
 			.." BatchOperations TurboCore DirectPlainValueKernels AllocationFreeNativeMutation FastMutableNumberOps LB4"
-			.." LB5 GroupedBEAFPowers BoundedTowerRanking"
+			.." LB5 GroupedBEAFPowers BoundedTowerRanking SparseOperatorPrograms RepeatedCaretBEAF ProvenCrossLayerOrdering BoundedConvergentTetration"
 		for name in string.gmatch(features,"%S+") do info[name] = true end
 		return info
 	end
@@ -10580,8 +10791,15 @@ do
 		local rows: any = setmetatable({}, {__mode="ks"})
 		-- Two compact immutable rows suffice for alternating parser/comparison calls.
 		local priorText,priorRow,priorLimit = "",nil :: any,nil :: number?
+		local memoText: {string} = table.create(16) :: {string}
+		local memoRows: {[string]: Row} = {}
+		local memoSlot = 0
+		local memoEnabled = false
+		local memoLimit: number? = nil
+		local memoEpoch = -1
 		local parsedText,parsedRow,parsedLimit,parsedEpoch = "",nil :: any,nil :: number?,-1
 		function R.clearRows()
+			R.unresolved,R.unresolvedLimit = nil,nil
 			exactRow,exactText,exactReason = nil,nil,nil
 			priorExactRow,priorExactText,priorExactReason = nil,nil,nil
 			towerRow,towerRank,towerHeight = nil,nil,nil
@@ -10592,6 +10810,7 @@ do
 			certifiedRow,priorCertifiedRow,certifiedTuple,priorCertifiedTuple=nil,nil,nil,nil
 			parsedText,parsedRow,parsedLimit,parsedEpoch = "",nil,nil,-1
 			priorText,priorRow,priorLimit = "",nil,nil
+			table.clear(memoText);table.clear(memoRows);memoSlot=0;memoEpoch=-1
 			R.textRow,R.rowString,R.wireRow,R.wirePayload,R.wireKey,R.wireRevision = nil,nil,nil,nil,nil,nil
 			R.clearEvaluation()
 		end
@@ -10643,21 +10862,38 @@ do
 			end
 			return value
 		end
+		-- Safe integer reduction for a contiguous run of carets (Knuth arrows).
+		-- Zero is unresolved, never a represented numerical coordinate.
+		local function safeArrow(b: number,h: number,r: number): number
+			if b==1 or h==1 then return b end
+			if b==2 and h==2 then return 4 end
+			if b==0 or h==0 or r==0 then return 0 end
+			if r==1 then return safePower(b,h) end
+			if r==2 then return smallTower(b,h) or 0 end
+			if r==3 and b==2 and h==3 then return 65536 end
+			if r==3 and b==3 and h==2 then return 7625597484987 end
+			return 0
+		end
 		local function nestedValue(f: any,ctx: any): any
 			local b,h,r = f[1],f[2],f[3]
 			if b == 1 or not h or h == 1 then return b end
 			if b == 2 and (h == 2 or f.active > 3) then return 4 end
 			if f.active > 3 or b == 0 or h == 0 then return 0 end
 			if ctx then return certifiedArrow(b,h,r or 1,ctx) end
-			if not r or r == 1 then return safePower(b,h) end
-			if r == 2 then return smallTower(b,h) or 0 end
-			if r == 3 and b == 2 and h == 3 then return 65536 end
-			if r == 3 and b == 3 and h == 2 then return 7625597484987 end
-			return 0
+			return safeArrow(b,h,r or 1)
 		end
 		-- Only the outer row stores spelling. Inner frames keep the first three
 		-- coordinates and last active index without copying nested substrings.
-		local function nestedRow(text: string,limit: number,ctx: any?): Row?
+		local restoreFrame: (any,any)->any
+		restoreFrame = function(f: any, saved: any): any
+			if type(saved) == "table" then return saved end
+			f[1],f[2],f[3] = saved or nil,nil,nil
+			f.n = if saved == false then 0 else 1
+			f.active = if saved == 1 then 0 else f.n
+			f.group = false
+			return f
+		end
+		local function nestedRow(text: string,limit: number,ctx: any?): (Row?,string?)
 			local runs: {number} = {}
 			local labels: any = {}
 			local stack: any = {}
@@ -10668,39 +10904,52 @@ do
 				local c = sbyte(text,pos)
 				if atom == nil then
 					work += 1
-					if work > 262144 then return nil end
+					if work > 262144 then return nil,"resource-limit" end
 					if c == 123 or c == 40 then
-						if depth >= 8192 then return nil end
-						stack[depth] = f
+						if depth >= 65536 then return nil,"resource-limit" end
+						-- A simple inner prefix needs one stack slot. Reuse its frame for the child.
+						if depth > 1 and not f.chain and not f.group and f.n <= 1 then
+							stack[depth] = if f.n == 0 then false else f[1]
+							f[1],f.n,f.active,f.group = nil,0,0,c==40
+						else
+							stack[depth] = f
+							f = {n=0,active=0,group=c==40}
+						end
 						depth += 1
 						pos += 1
-						f = {start=pos,n=0,active=0,group=c==40}
 					elseif c >= 49 and c <= 57 then
 						local first = pos
 						repeat pos += 1 until pos > #text or sbyte(text,pos)<48 or sbyte(text,pos)>57
-						if pos-first > 10000 then return nil end
+						if pos-first > 10000 then return nil,"resource-limit" end
 						local n = if pos-first > 16 then 0 else assert(tonumber_(ssub(text,first,pos-1)))
 						atom = if n>0 and n<=MAX_SAFE_INTEGER then n elseif ctx then ssub(text,first,pos-1) else 0
-					else return nil end
+					else return nil,nil end
 				elseif c == 94 then
 					if not f.chain then f.chain = {} end
+					local first = pos
+					repeat pos += 1 until pos > #text or sbyte(text,pos)~=94
+					-- The contiguous token's rank is its length. Store the rank
+					-- once rather than allocating a coordinate per caret.
 					table.insert(f.chain,atom)
-					pos += 1
+					table.insert(f.chain,pos-first)
 					atom = nil
 				else
 					local v: any = atom
 					if f.chain then
-						for i=#f.chain,1,-1 do
-							if ctx and depth==1 and i==1 and f.chain[i]==10 and type(v)=="number" and v>=10000 and v<=1e10 then ctx.exponent = v end
-							v = if ctx then certifiedPower(f.chain[i],v,ctx) else safePower(f.chain[i],v)
+						for i=#f.chain-1,1,-2 do
+							local rank=f.chain[i+1]
+							-- An exponent certificate is valid only for one caret,
+							-- not for a higher hyperoperation.
+							if ctx and depth==1 and i==1 and rank==1 and f.chain[i]==10 and type(v)=="number" and v>=10000 and v<=1e10 then ctx.exponent = v end
+							v = if ctx then certifiedArrow(f.chain[i],v,rank,ctx) else safeArrow(f.chain[i],v,rank)
 						end
 						f.chain = nil
 					end
 					if f.group then
-						if c~=41 then return nil end
+						if c~=41 then return nil,nil end
 						atom = v
 						depth -= 1
-						f = stack[depth]
+						f = restoreFrame(f,stack[depth])
 						pos += 1
 						continue
 					end
@@ -10710,47 +10959,49 @@ do
 						pos += 1
 						local first = pos
 						while pos <= #text and sbyte(text,pos)>=48 and sbyte(text,pos)<=57 do pos += 1 end
-						if pos==first or pos-first>16 or sbyte(text,first)==48 or pos>#text then return nil end
+						if pos==first or sbyte(text,first)==48 or pos>#text then return nil,nil end
+						if pos-first>16 then return nil,"resource-limit" end
 						count = assert(tonumber_(ssub(text,first,pos-1)))
 						c = sbyte(text,pos)
 					end
-					if count > limit-f.n or (c~=44 and c~=125) then return nil end
+					if c~=44 and c~=125 then return nil,nil end
+					if count > limit-f.n then return nil,"resource-limit" end
 					for i=f.n+1,min(3,f.n+count) do f[i] = v end
 					f.n += count
 					if v ~= 1 then f.active = f.n end
 					if depth == 1 and ctx then
 						ctx.value = v
-						return nil
+						return nil,nil
 					end
 					if depth == 1 then
 						local field = ssub(text,f.start,last)
 						local label = if sfind(field,"^",1,true) or sbyte(field,1)==123 or sbyte(field,1)==40 or v==0 then field else nil
 						if k==0 or runs[k-1]~=v or labels[k-1]~=label then
 							k += 2
-							if k > 2*R.maxRuns then return nil end
+							if k > 2*R.maxRuns then return nil,"resource-limit" end
 							runs[k-1],labels[k-1] = v,label
 						end
 						runs[k] = f.n
 					end
 					pos += 1
 					if c == 44 then
-						f.start = pos
+						if depth == 1 then f.start = pos end
 						atom = nil
 					elseif depth == 1 then
-						if pos ~= #text+1 then return nil end
+						if pos ~= #text+1 then return nil,nil end
 						local row = table.freeze({Length=f.n :: number,Runs=k/2})
 						-- With no outer counts or merged fields, this is already canonical.
 						if #text<=128 and not f.hasRuns and f.n==k/2 then labels.text = text end
 						rows[row],powers[row] = table.freeze(runs),table.freeze(labels)
-						return row :: Row
+						return row :: Row,nil
 					else
 						atom = nestedValue(f,ctx)
 						depth -= 1
-						f = stack[depth]
+						f = restoreFrame(f,stack[depth])
 					end
 				end
 			end
-			return nil
+			return nil,nil
 		end
 		function R.sameRow(a: Row,b: Row): boolean
 			if a == b then return true end
@@ -10763,33 +11014,34 @@ do
 			end
 			return true
 		end
-		local function parseRow(text: string, budget: number?): Row?
-			if type(text)~="string" or #text>1048576 then return nil end
+		local function parseRow(text: string, budget: number?): (Row?,string?)
+			if type(text)~="string" then return nil,nil end
+			if #text>1048576 then return nil,"resource-limit" end
 			if sfind(text,"%s") then
-				if sfind(text,"%d%s+%d") then return nil end
+				if sfind(text,"%d%s+%d") or sfind(text,"%^%s+%^") then return nil,nil end
 				text = string.gsub(text,"%s+","")
 			end
-			if sbyte(text,1)~=123 or sbyte(text,-1)~=125 then return nil end
+			if sbyte(text,1)~=123 or sbyte(text,-1)~=125 then return nil,nil end
 			-- Bowers two-dimensional special case {a,b [2] 2} reduces to b copies of a.
 			if #text<=96 and string.find(text,"[",1,true) then
 				local a,b = string.match(text,"^{%s*([1-9]%d*)%s*,%s*([1-9]%d*)%s*%[2%]%s*2%s*}$")
-				if not a or not b or #a>16 or #b>16 or assert(tonumber(b))<3 then return nil end
+				if not a or not b or #a>16 or #b>16 or assert(tonumber(b))<3 then return nil,nil end
 				text = "{"..a.."*"..b.."}"
 			end
-			local runs: {number} = {}
 			local pos,k,total = 2,0,0
 			local limit = min(budget or R.cap,R.cap)
 			local size=#text
 			-- The common flat grammar uses one numeric scan; only the extended
 			-- grammar needs stack frames, labels, substrings and patterns.
 			if sfind(text,"[{^(]",2) then
-				local row = nestedRow(text,limit)
+				local row,reason = nestedRow(text,limit)
 				if row and size<=128 then parsedText,parsedRow,parsedLimit,parsedEpoch = text,row,budget,limbCache.epoch end
-				return row
+				return row,reason
 			end
+			local runs: {number} = {}
 			while pos < size do
 				local c=sbyte(text,pos)
-				if c<49 or c>57 then return nil end
+				if c<49 or c>57 then return nil,nil end
 				local v=c-48
 				local first=pos
 				pos+=1
@@ -10805,50 +11057,79 @@ do
 				if c==42 then
 					pos+=1
 					c=sbyte(text,pos)
-					if c<49 or c>57 then return nil end
+					if c<49 or c>57 then return nil,nil end
 					n=c-48
 					first=pos
 					pos+=1
 					c=sbyte(text,pos)
 					while c>=48 and c<=57 do
-						if pos-first>=16 then return nil end
+						if pos-first>=16 then return nil,"resource-limit" end
 						n=n*10+(c-48)
 						pos+=1
 						c=sbyte(text,pos)
 					end
 				end
-				if n>limit-total or (c~=44 and (c~=125 or pos~=size)) then return nil end
+				if c~=44 and (c~=125 or pos~=size) then return nil,nil end
+				if n>limit-total then return nil,"resource-limit" end
 				if k==0 or runs[k-1]~=v then
 					k+=2
-					if k>2*R.maxRuns then return nil end
+					if k>2*R.maxRuns then return nil,"resource-limit" end
 					runs[k-1]=v
 				end
 				total+=n
 				runs[k]=total
 				if c==125 then break end
 				pos+=1
-				if pos==size then return nil end
+				if pos==size then return nil,nil end
 			end
-			if #runs == 0 then return nil end
+			if #runs == 0 then return nil,nil end
 			local row = table.freeze({Length=runs[#runs],Runs=#runs/2})
 			rows[row] = table.freeze(runs)
 			if #text <= 128 then
 				parsedText,parsedRow,parsedLimit,parsedEpoch = text,row,budget,limbCache.epoch
 			end
-			return row :: Row
+			return row :: Row,nil
+		end
+		function B.setParseMemoEnabled(enabled: boolean): boolean
+			assert(type(enabled) == "boolean","boolean required")
+			local previous = memoEnabled
+			if previous ~= enabled then
+				memoEnabled = enabled
+				table.clear(memoText);table.clear(memoRows);memoSlot=0;memoEpoch=-1
+			end
+			return previous
 		end
 		function B.parse(text: string)
 			if parsedRow and text==parsedText and parsedLimit==policy.limit and parsedEpoch==limbCache.epoch then return parsedRow end
 			if priorRow and text==priorText and priorLimit==policy.limit then return priorRow end
+			local cacheable = memoEnabled and type(text) == "string" and #text <= 128
+			if cacheable then
+				if memoLimit ~= policy.limit or memoEpoch ~= limbCache.epoch then
+					table.clear(memoText);table.clear(memoRows);memoSlot=0
+					memoLimit,memoEpoch=policy.limit,limbCache.epoch
+				end
+				local found = memoRows[text]
+				if found then return found end
+			end
 			local key,previous,limit = parsedText,parsedRow,parsedLimit
-			local row = parseRow(text,policy.limit)
+			local row,reason = parseRow(text,policy.limit)
 			if row and parsedRow==row then priorText,priorRow,priorLimit = key,previous,limit end
-			return row
+			if row then
+				if cacheable then
+					memoSlot=memoSlot%16+1
+					local evict=memoText[memoSlot]
+					if evict then memoRows[evict]=nil end
+					memoText[memoSlot]=text;memoRows[text]=row
+				end
+				return row
+			end
+			return nil,reason or "invalid-syntax"
 		end
 		-- AX1 never expands the logical row. Its physical and wire budgets still apply.
 		function R.graphRow(text: string)
 			if parsedRow and text == parsedText and parsedEpoch == limbCache.epoch then return parsedRow end
-			return parseRow(text,R.cap)
+			local row = parseRow(text,R.cap)
+			return row
 		end
 		local function runIndex(row,i): number?
 			local t = rows[row]
@@ -10959,6 +11240,7 @@ do
 			end
 			if len <= 3 then return arrowValue(base,rank,height) end
 			if len > 64 then return nil,"symbolic-length" end
+			if height > 65 or rank > 65 then return nil,"step-budget" end
 			local a = table.create(len) :: {number}
 			local first = 1
 			for j=2,#t,2 do
@@ -11042,7 +11324,8 @@ do
 			local text = tostring_(v)
 			return text,nil
 		end
-		local function smallMemoRow(row: Row): boolean
+		local smallMemoRow: (Row)->boolean
+		smallMemoRow = function(row: Row): boolean
 			return row==parsedRow or row==priorRow or row==R.textRow or (row.Runs<=32 and (not powers[row] or powers[row].text~=nil))
 		end
 		function B.evaluateExact(row: Row): (string?,string?)
@@ -11057,7 +11340,8 @@ do
 		end
 		-- Normalize H_r(10,2) to H_(r-1)(10,10). Heights are bounded by
 		-- 10^^3, strictly below H_r(10,10), so consecutive rank bands cannot overlap.
-		local function parameterText(row: Row,n: number,i: number,allowExponent: boolean?): string?
+		local parameterText: (Row,number,number,boolean?)->string?
+		parameterText = function(row: Row,n: number,i: number,allowExponent: boolean?): string?
 			if n~=0 then return tostring_(n) end
 			local digits,exponent=certifiedTerm(row,i)
 			if digits then return digits end
@@ -11109,7 +11393,8 @@ do
 			if #x>#y or (#x==#y and x>y) then return 1 end
 			return -1
 		end
-		local function numericCoordinate(text: string): Input
+		local numericCoordinate: (string)->Input
+		numericCoordinate = function(text: string): Input
 			if sbyte(text,1)==126 then return "1e"..ssub(text,2) end
 			local n=tonumber_(text)
 			return if n and n<=MAX_SAFE_INTEGER then n else text
@@ -11193,6 +11478,60 @@ do
 			if cb>=0 and ch>=0 and cr>=0 then return 1 end
 			return nil
 		end
+		-- A restricted recursive certificate: an unresolved term consisting of
+		-- a single literal Knuth operation, or its two/three-field row form.
+		-- This is a proof, not a projection through rounded binary64.
+		local function literalHyper(term: string?): (string?,string?,string?)
+			if not term then return nil,nil,nil end
+			local b,carets,h = string.match(term,"^([1-9]%d*)(%^+)([1-9]%d*)$")
+			if b and carets and h and b~="1" and h~="1" then return b,h,tostring_(#carets) end
+			local x,y,r = string.match(term,"^{([1-9]%d*),([1-9]%d*),([1-9]%d*)}$")
+			if not x then
+				x,y = string.match(term,"^{([1-9]%d*),([1-9]%d*)}$")
+				r = "1"
+			end
+			if x and y and r and x~="1" and y~="1" then return x,y,r end
+			return nil,nil,nil
+		end
+		local function coordinateClass(digits: string?): number
+			if not digits then return 0 end
+			if digits=="1" then return 1 end
+			if digits=="2" then return 2 end
+			return 3
+		end
+		local function recursiveCoordinate(a: Row,b: Row,an: number,bn: number,i: number): (number?,number,number)
+			local x,y = parameterText(a,an,i,true),parameterText(b,bn,i,true)
+			local ac,bc = coordinateClass(x),coordinateClass(y)
+			if x and y then return digitOrder(x,y),ac,bc end
+			local at,bt = if not x then B.term(a,i) else nil,if not y then B.term(b,i) else nil
+			local ab,ah,ar = literalHyper(at)
+			local bb,bh,br = literalHyper(bt)
+			if ab then ac=3 end
+			if bb then bc=3 end
+			-- Every positive-integer arrow with base and height >=2 is >=4.
+			if ac>0 and bc>0 and ac~=bc and min(ac,bc)<=2 then return if ac<bc then -1 else 1,ac,bc end
+			-- Identical grammar is the same coordinate even without reduction.
+			if at and bt and at==bt then return 0,ac,bc end
+			if not ab or not ah or not ar or not bb or not bh or not br then return nil,ac,bc end
+			local cb,ch,cr = digitOrder(ab,bb),digitOrder(ah,bh),digitOrder(ar,br)
+			if cb==0 and ch==0 and (cr==0 or (ab=="2" and ah=="2")) then return 0,ac,bc end
+			if cb<=0 and ch<=0 and cr<=0 then return -1,ac,bc end
+			if cb>=0 and ch>=0 and cr>=0 then return 1,ac,bc end
+			return nil,ac,bc
+		end
+		local function recursiveMonotone(a: Row,b: Row): number?
+			local ab,ah,ar,an=parameters(rows[a])
+			local bb,bh,br,bn=parameters(rows[b])
+			if an<2 or an>3 or bn<2 or bn>3 then return nil end
+			local cb,abClass,bbClass=recursiveCoordinate(a,b,ab,bb,1)
+			local ch,ahClass,bhClass=recursiveCoordinate(a,b,ah,bh,2)
+			local cr=recursiveCoordinate(a,b,ar,br,3)
+			if cb==nil or ch==nil or cr==nil or min(abClass,bbClass,ahClass,bhClass)<2 then return nil end
+			if cb==0 and ch==0 and (cr==0 or (abClass==2 and ahClass==2)) then return 0 end
+			if cb<=0 and ch<=0 and cr<=0 then return -1 end
+			if cb>=0 and ch>=0 and cr>=0 then return 1 end
+			return nil
+		end
 		function B.compare(a: Row,b: Row): (number?,string?)
 			if not rows[a] or not rows[b] then return nil,"invalid-row" end
 			if R.sameRow(a,b) then return 0,nil end
@@ -11211,6 +11550,8 @@ do
 			if y and ar then return 1,nil end
 			local extended=certifiedMonotone(a,b)
 			if extended~=nil then return extended,nil end
+			local recursive=recursiveMonotone(a,b)
+			if recursive~=nil then return recursive,nil end
 			return nil,"indeterminate"
 		end
 		-- Promotion changes notation only. The arithmetic representation stays intact.
@@ -11249,19 +11590,30 @@ do
 			if lastLabel ~= text or not lastRow then lastLabel,lastRow = text,B.parse(text) end
 			return lastRow
 		end
-		function B.resolve(row)
+		function B.resolve(row: Row): Value | Row
 			if not rows[row] then return makeNaN() end
-			local value = B.evaluate(row)
-			return value or row
+			if R.unresolved == row and R.unresolvedLimit == policy.limit then return row end
+			local value,reason = B.evaluate(row)
+			if value then return value end
+			if reason == "step-budget" and (row == parsedRow or row == priorRow) then
+				R.unresolved,R.unresolvedLimit = row,policy.limit
+			end
+			return row
 		end
 		function ApexNum.isSymbolic(value: any): boolean
+			if type(value) == "string" then value = ApexNum.fromString(value) end
+			local adaptive=(ApexNum :: any).Adaptive
+			if adaptive and adaptive.Operators and adaptive.Operators.isProgram(value) then return true end
 			if type(value) == "table" and value.__ApexToken == VALUE_TOKEN then return false end
 			return isNestedHyperValue(value) or rows[value] ~= nil or (type(value) == "table" and value.Op ~= nil and value.Op ~= "int" and (ApexNum :: any).Adaptive.isExpression(value))
 		end
 		R.isRow,R.rowText,R.rowFormat = B.isRow,B.toString,B.format
 		function R.numericRow(text)
 			local row = B.parse(text)
-			if row then return B.evaluate(row) or makeNaN() end
+			if row then
+				local v = B.resolve(row)
+				if isApexValue(v) then return v :: Value end
+			end
 			return makeNaN()
 		end
 		-- Nested heights are expressions, not flat Bowers rows. Store each component
@@ -12672,7 +13024,7 @@ do
 			end
 			function G.format(x: Expression,width: number?): string
 				assert(valid(x),"invalid expression")
-				local w = math.clamp(math.floor(width or 40),8,4096)
+				local w = if type(width)=="number" and width==width then math.clamp(math.floor(width),4,4096) else 40
 				local function draw(v: Expression,d: number): string
 					if d >= 6 then return "..." end
 					if v.Op=="fgh" then return "F["..string.gsub(v.Text,"@","](",1)..")" end
@@ -12686,6 +13038,184 @@ do
 				local label = draw(x,0)
 				return if #label <= w then label else string.sub(label,1,w-3).."..."
 			end
+			-- Sparse ordered program: starting at Seed, apply Base up(Rank) x,
+			-- Count times, in strictly proven increasing rank order.
+			local O = {}
+			local programs: {[OperatorProgram]: boolean} = setmetatable({}, {__mode="ks"}) :: any
+			local positiveProof: {[Expression]: boolean} = setmetatable({}, {__mode="ks"}) :: any
+			local function positiveInteger(root: Expression): boolean
+				if not valid(root) then return false end
+				if root.Op=="int" or positiveProof[root] then return true end
+				local seen: {[Expression]: boolean} = {}
+				local pending: {Expression} = {root}
+				local work = 0
+				while #pending > 0 do
+					local x = table.remove(pending) :: Expression
+					if not seen[x] and not positiveProof[x] then
+						seen[x] = true
+						work += 1
+						if work > 16384 or not valid(x) then return false end
+						if x.Op == "int" then
+							if not string.match(x.Text,"^[1-9]%d*$") then return false end
+						elseif x.Op == "arrow" or x.Op == "sum" then
+							if not x.Left or not x.Right or (x.Op=="arrow" and not x.Third) then return false end
+							table.insert(pending,x.Left);table.insert(pending,x.Right)
+							if x.Op=="arrow" then table.insert(pending,x.Third :: Expression) end
+						else
+							local digits = G.evaluate(x,1024)
+							if not digits or not string.match(digits,"^[1-9]%d*$") then return false end
+						end
+					end
+				end
+				positiveProof[root]=true
+				return true
+			end
+			local function operatorCoordinate(x: Expression): Expression?
+				if not positiveInteger(x) then return nil end
+				if scalar(x) then return x end
+				local digits=G.evaluate(x,1024)
+				if not digits or #digits>10000 or not string.match(digits,"^[1-9]%d*$") then return nil end
+				return integer(digits)
+			end
+			function O.isProgram(x: any): boolean return programs[x] == true end
+			function O.create(base: Expression,seed: Expression,terms: {OperatorTerm},maxTerms: number?): (OperatorProgram?,string?)
+				local limit = maxTerms or 4096
+				if type(limit)~="number" or not (limit>=1 and limit<=4096 and limit==math.floor(limit)) then return nil,"invalid-term-budget" end
+				if type(terms)~="table" or #terms>limit then return nil,"invalid-program" end
+				local baseCoordinate,seedCoordinate=operatorCoordinate(base),operatorCoordinate(seed)
+				if not baseCoordinate or not seedCoordinate then return nil,"invalid-program" end
+				local count=0
+				for k in pairs(terms) do
+					if type(k)~="number" or k<1 or k>#terms or k~=math.floor(k) then return nil,"invalid-terms" end
+					count+=1
+				end
+				if count~=#terms then return nil,"invalid-terms" end
+				local copy: {OperatorTerm} = {}
+				local previous: Expression? = nil
+				for i,term in ipairs(terms) do
+					if type(term)~="table" then return nil,"invalid-coordinate" end
+					local rank,reps=operatorCoordinate(term.Rank),operatorCoordinate(term.Count)
+					if not rank or not reps then return nil,"invalid-coordinate" end
+					if previous then
+						local order = G.compare(previous,rank)
+						if order==nil then return nil,"indeterminate-rank-order" end
+						if order>=0 then return nil,"non-increasing-rank" end
+					end
+					copy[i]=table.freeze({Rank=rank,Count=reps}) :: OperatorTerm
+					previous=rank
+				end
+				local p: OperatorProgram=table.freeze({Base=baseCoordinate,Seed=seedCoordinate,Terms=table.freeze(copy)}) :: OperatorProgram
+				programs[p]=true
+				return p,nil
+			end
+			function O.stats(p: OperatorProgram): OperatorStats
+				assert(O.isProgram(p),"invalid-program")
+				local depth=math.max(p.Base.Depth,p.Seed.Depth)
+				for _,term in ipairs(p.Terms) do depth=math.max(depth,term.Rank.Depth,term.Count.Depth) end
+				return {PhysicalTerms=#p.Terms,MaxExpressionDepth=depth}
+			end
+			function O.evaluate(p: OperatorProgram,work: number?): (string?,string?)
+				if not O.isProgram(p) then return nil,"invalid-program" end
+				local budget=work or 64
+				if type(budget)~="number" or not (budget>=1 and budget<=1024 and budget==math.floor(budget)) then return nil,"invalid-budget" end
+				local value,reason=G.evaluate(p.Seed,4096)
+				if not value or not string.match(value,"^[1-9]%d*$") then return nil,reason or "symbolic" end
+				for _,term in ipairs(p.Terms) do
+					local count,why=G.evaluate(term.Count,4096)
+					if not count or not string.match(count,"^[1-9]%d*$") then return nil,why or "symbolic" end
+					if #count>4 or (tonumber(count) :: number)>budget then return nil,"work-budget" end
+					local n=tonumber(count) :: number
+					budget-=n
+					for _=1,n do
+						if #value>10000 then return nil,"exact-limit" end
+						local x = G.arrow(p.Base,term.Rank,integer(value))
+						value,why=G.evaluate(x,4096)
+						if not value or not string.match(value,"^[1-9]%d*$") then return nil,why or "symbolic" end
+					end
+				end
+				return value,nil
+			end
+			function O.encode(p: OperatorProgram): (string?,string?)
+				if not O.isProgram(p) then return nil,"invalid-program" end
+				local head="OP1:"..tostring(#p.Terms)..":"
+				local chunks={head}
+				local bytes=#head
+				local function frame(e: Expression): boolean
+					local wire=G.encode(e)
+					if not wire then return false end
+					local prefix=tostring(#wire)..":"
+					bytes+=#prefix+#wire
+					if bytes>1048576 then return false end
+					table.insert(chunks,prefix);table.insert(chunks,wire)
+					return true
+				end
+				if not frame(p.Base) or not frame(p.Seed) then return nil,"byte-or-work-budget" end
+				for _,term in ipairs(p.Terms) do
+					if not frame(term.Rank) or not frame(term.Count) then return nil,"byte-or-work-budget" end
+				end
+				return table.concat(chunks),nil
+			end
+			function O.decode(text: string): (OperatorProgram?,string?)
+				if type(text)~="string" or #text>1048576 or string.sub(text,1,4)~="OP1:" then return nil,"invalid-wire" end
+				local pos=5
+				local function numberFrame(limit: number): number?
+					local stop=string.find(text,":",pos,true)
+					if not stop or stop-pos>7 then return nil end
+					local token=string.sub(text,pos,stop-1)
+					if token~="0" and not string.match(token,"^[1-9]%d*$") then return nil end
+					local n=tonumber(token)
+					if not n or n>limit then return nil end
+					pos=stop+1
+					return n
+				end
+				local count=numberFrame(4096)
+				if count==nil then return nil,"invalid-wire" end
+				local function readExpression(): Expression?
+					local n=numberFrame(1048576)
+					if not n or n<1 or pos+n-1>#text then return nil end
+					local frame=string.sub(text,pos,pos+n-1)
+					pos+=n
+					local decoded=G.decode(frame,16384,16384)
+					return decoded
+				end
+				local base,seed=readExpression(),readExpression()
+				if not base or not seed then return nil,"invalid-wire" end
+				local terms: {OperatorTerm}={}
+				for i=1,count do
+					local rank,reps=readExpression(),readExpression()
+					if not rank or not reps then return nil,"invalid-wire" end
+					terms[i]={Rank=rank,Count=reps}
+				end
+				if pos~=#text+1 then return nil,"invalid-wire" end
+				local p,why=O.create(base,seed,terms)
+				if not p then return nil,why end
+				if O.encode(p)~=text then return nil,"noncanonical-wire" end
+				return p,nil
+			end
+			function O.compare(a: OperatorProgram,b: OperatorProgram): (number?,string?)
+				if not O.isProgram(a) or not O.isProgram(b) then return nil,"invalid-program" end
+				if a==b then return 0,nil end
+				local aw,bw=O.encode(a),O.encode(b)
+				if aw and bw and aw==bw then return 0,nil end
+				local x=O.evaluate(a)
+				local y=O.evaluate(b)
+				if x and y then return E.cmp(x,y),nil end
+				return nil,"indeterminate"
+			end
+			function O.format(p: OperatorProgram,width: number?): string
+				if not O.isProgram(p) then return "invalid" end
+				local w=width or 80
+				if type(w)~="number" or not (w>=1 and w<=4096 and w==math.floor(w)) then return "" end
+				local out=G.format(p.Base,w).." | "..G.format(p.Seed,w)
+				for _,term in ipairs(p.Terms) do
+					if #out>=w then break end
+					out..=" | up("..G.format(term.Rank,w)..") x "..G.format(term.Count,w)
+				end
+				if #out<=w then return out end
+				if w<4 then return string.sub(out,1,w) end
+				return string.sub(out,1,w-3).."..."
+			end
+			G.Operators = O
 			local function calculate(op: string,a: any,b: any): AdaptiveResult
 				if type(a) == "number" and type(b) == "number" and math.abs(a) <= 9007199254740991 and math.abs(b) <= 9007199254740991 and a == math.floor(a) and b == math.floor(b) then
 					local n = if op == "add" then a+b elseif op == "sub" then a-b elseif op == "mul" then a*b else math.huge
@@ -12758,6 +13288,10 @@ do
 				local x = if reading then assert(ApexNum.Adaptive.decode(value)) else value
 				return assert(ApexNum.Adaptive.encode(x))
 			end
+			if kind == "operators" then
+				local x = if reading then assert(ApexNum.Adaptive.Operators.decode(value)) else value
+				return assert(ApexNum.Adaptive.Operators.encode(x))
+			end
 			assert(type(value) == "string")
 			if kind == "decimal" then return ApexNum.Exact.new(value) end
 			assert(kind == "rational")
@@ -12786,6 +13320,7 @@ do
 			if type(record)~="table" or getmetatable(record :: any)~=nil or not revision(record.Revision) or type(record.Text)~="string" or #record.Text>1048576 then return nil,"invalid-record" end
 			local kind,text = record.Kind,record.Text
 			if kind=="graph" then return ApexNum.Adaptive.decode(text) end
+			if kind=="operators" then return ApexNum.Adaptive.Operators.decode(text) end
 			local ok,v = pcall(canonical,kind,text,true)
 			if not ok or text~=v then return nil,"invalid-record" end
 			if kind=="ordinal" then return ApexNum.Ordinal.decode(text),nil end
@@ -12973,6 +13508,58 @@ do
 		end
 		return table.freeze({calculate=safe,evaluate=evaluate,decode=decode}) :: Context
 	end
+	-- Bounded entry points for user-controlled strings and leaderboard records.
+	local function validByteBudget(maxBytes: number?): number?
+		local n = maxBytes or 1048576
+		return if type(n) == "number" and n >= 1 and n <= 100663296 and n == math.floor(n) then n else nil
+	end
+	function ApexNum.tryParse(text: any,maxBytes: number?,preserveRow: boolean?): (any,string?)
+		local limit = validByteBudget(maxBytes)
+		if not limit then return nil,"invalid-byte-budget" end
+		if type(text) ~= "string" then return nil,"invalid-input" end
+		if #text > limit then return nil,"byte-budget" end
+		if string.find(text,"^%s*{") then
+			local parsed,row,why = pcall(ApexNum.BEAF.parse,text)
+			if not parsed then return nil,"parse-failed" end
+			if not row then return nil,why end
+			if preserveRow then return row,nil end
+			local resolved,v = pcall(ApexNum.BEAF.resolve,row)
+			if not resolved then return nil,"parse-failed" end
+			if not ApexNum.isValid(v,true) or ApexNum.isNaN(v) then return nil,"invalid-value" end
+			return v,nil
+		end
+		local ok,value = pcall(ApexNum.fromString,text)
+		if not ok then return nil,"parse-failed" end
+		if ApexNum.isNaN(value) and not string.match(text,"^%s*[Nn][Aa][Nn]%s*$") then return nil,"invalid-syntax-or-resource-limit" end
+		if not ApexNum.isValid(value,true) then return nil,"invalid-value" end
+		return value,nil
+	end
+	function ApexNum.lbtrydecodeBounded(score: number?,payload: string,maxBytes: number?,kind: string?): (any,string?)
+		local limit = validByteBudget(maxBytes)
+		if not limit then return nil,"invalid-byte-budget" end
+		if type(payload) ~= "string" then return nil,"invalid-payload" end
+		if #payload > limit then return nil,"byte-budget" end
+		local ok,value,reason
+		if kind then ok,value,reason = pcall(ApexNum.lbdecode,score,payload,kind)
+		else ok,value,reason = pcall(ApexNum.lbtrydecode,score,payload) end
+		if not ok then return nil,"decode-failed" end
+		return value,reason
+	end
+	function ApexNum.getSerializedSize(value: any,wire: string?): (number?,string?)
+		if not ApexNum.isValid(value,true) then return nil,"invalid-value" end
+		if type(value) == "string" then local x,reason=ApexNum.tryParse(value); if not x then return nil,reason end; value=x end
+		if wire == "binary" then
+			if ApexNum.isSymbolic(value) or ApexNum.Adaptive.isExpression(value) then return nil,"unsupported-binary-domain" end
+			local ok,data,reason=pcall(ApexNum.toBuffer,value)
+			if not ok or not data then return nil,reason or "encode-failed" end
+			return buffer.len(data),nil
+		end
+		if wire ~= nil and wire ~= "text" then return nil,"unsupported-wire" end
+		local ok,text=pcall(ApexNum.toString,value)
+		if not ok then return nil,"encode-failed" end
+		return #text,nil
+	end
+
 
 end
 
