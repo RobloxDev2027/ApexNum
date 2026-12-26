@@ -1,8 +1,46 @@
 # ApexNum
 
-**v5.7.0-rc.3 — Unified Adaptive Numerical Architecture for Roblox and Luau**
+**Unified Adaptive Numerical Architecture**
 
-ApexNum combines layered binary64 arithmetic, recursive coordinates, finite hyperoperations, symbolic Bowers Exploding Array Function (BEAF) rows, exact arithmetic, adaptive expression graphs, and persistence utilities. Large magnitude does not imply arbitrary precision: choose the appropriate numerical domain for each workload.
+Large-number arithmetic, recursive hierarchies, and symbolic computation for Roblox and Luau.
+
+![Version](https://img.shields.io/badge/version-5.7.0--rc.3-2563eb)
+![Language](https://img.shields.io/badge/language-Luau-00a2ff)
+![Status](https://img.shields.io/badge/status-release%20candidate-orange)
+
+[Source](ApexNum.luau) · [Benchmarks](benchmarks/Speed.server.luau) · [Numerical limits](#limits-and-resource-policies) · [API reference](#api-reference)
+
+## Overview
+
+ApexNum provides multiple numerical domains within one module, allowing applications to choose between efficient approximate arithmetic, exact calculations, and symbolic representations of exceptionally large finite expressions.
+
+| Domain | Intended use |
+| --- | --- |
+| Layered binary64 | Incremental games, currencies and large-magnitude calculations |
+| Recursive coordinates | Deep exponential and hyperoperation hierarchies |
+| Exact decimal and rational | Calculations where individual digits must be preserved |
+| BEAF | Structured exploding-array expressions |
+| Adaptive graphs | Symbolic computation when direct evaluation is impractical |
+| Ordinal indices | Indexing supported fast-growing hierarchies |
+| Persistence | Binary records, revisioned saves and leaderboard ranking |
+
+Magnitude, precision and computational complexity are independent properties. ApexNum does not promise exact evaluation of every representable expression.
+
+## Contents
+
+- [Installation](#installation)
+- [Construction and arithmetic](#construction-and-arithmetic)
+- [Hyperoperations and recursive coordinates](#hyperoperations-and-recursive-coordinates)
+- [BEAF](#beaf)
+- [Exact and adaptive arithmetic](#exact-and-adaptive-arithmetic)
+- [Formatting](#formatting)
+- [Reusable values and batch operations](#reusable-values-and-batch-operations)
+- [Roblox integration](#roblox-integration)
+- [Serialization and leaderboards](#serialization-and-leaderboards)
+- [Limits and resource policies](#limits-and-resource-policies)
+- [Diagnostics and validation](#diagnostics-and-validation)
+- [Benchmarks](#benchmarks)
+- [API reference](#api-reference)
 
 ## Installation
 
@@ -143,6 +181,32 @@ print(A.format(A.product({2, 3, 4})))
 
 Do not mutate frozen constants or shared values. Benchmark allocation and CPU costs in your actual workload.
 
+## Roblox integration
+
+### Currency and upgrades
+
+```luau
+local ApexNum = require(game:GetService("ReplicatedStorage").ApexNum)
+
+local balance = ApexNum.fromString("1e100")
+local price = ApexNum.fromString("2.5e98")
+
+if ApexNum.gte(balance, price) then
+    balance = ApexNum.sub(balance, price)
+end
+
+print(ApexNum.format(balance, 2, "standard"))
+```
+
+Keep authoritative balances on the server. Replicate display text or validated serialized values as appropriate; never trust client-supplied currency or upgrade prices.
+
+### Reusable HUD formatter
+
+```luau
+local balance = A.fromString("1.25e1000")
+print(A.formatHUD(balance, 2, 16))
+```
+
 ## Serialization and leaderboards
 
 ```luau
@@ -211,17 +275,67 @@ print(A.getReleaseInfo())
 print(A.selfCheck())
 ```
 
-Previously recorded rc.3 results: 50 million assertions passed, 211/211 expanded probes, 138/140 standalone limit cases. Direct numeric arrow ranks at 2^53 and maximum finite binary64 remain known failures; symbolic construction can preserve these ranks. These are historical results, not a new test run for this documentation revision.
+| Historical rc.3 validation | Result |
+| --- | ---: |
+| Assertion suite | 50,000,000 passed |
+| Expanded probes | 211 / 211 |
+| Standalone limit cases | 138 / 140 |
+
+ Direct numeric arrow ranks at 2^53 and maximum finite binary64 remain known failures; symbolic construction can preserve these ranks. These are historical results, not a new test run for this documentation revision.
 
 ## Benchmarks
 
 Place [Speed.server.luau](benchmarks/Speed.server.luau) in ServerScriptService and run an isolated Studio session. It reports median and P95 batch latency, throughput, sampled heap changes and missing API coverage. Full rc.3 coverage has not yet been verified.
 
-## API index
+## API reference
 
-The following top-level function names are extracted from the rc.3 source declarations. Consult the module for signatures and domain restrictions. Nested namespaces include BEAF, Exact, Rational, Scientific, Adaptive, Ordinal, Binary, Compact, Save and Fast.
+### Core API
 
-`setCoordLimbLimit`, `getCoordLimbLimit`, `repeatedCoord`, `materializeCoord`, `getLimbCacheLimits`, `new`, `fromString`, `fromLayer`, `fromRecursiveLayer`, `fromLayerValue`, `promote`, `promoteMany`, `fromRecursiveHierarchy`, `fromContinuousHierarchy`, `isApexNum`, `isNaN`, `isFinite`, `isZero`, `isPositive`, `isNegative`, `isInfinity`, `isApproximate`, `isReciprocal`, `hasHyper`, `clone`, `estimatedBytes`, `coordinateLimbs`, `totalCoordinateLimbs`, `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `min`, `max`, `abs`, `neg`, `recip`, `scientificParts`, `toNumber`, `log10`, `ln`, `log`, `pow10`, `add`, `sub`, `mul`, `div`, `isInteger`, `parity`, `isEven`, `isOdd`, `pow`, `sqrt`, `cbrt`, `square`, `cube`, `mod`, `rem`, `divmod`, `gcd`, `lcm`, `exp`, `exp2`, `log2`, `log1p`, `expm1`, `root`, `clamp`, `lerp`, `inverseLerp`, `hypot`, `logGamma`, `gammaSign`, `gamma`, `factorial`, `binomial`, `permutation`, `iteratedLog`, `iteratedExp`, `layerShift`, `layerAdd`, `floor`, `ceil`, `trunc`, `round`, `fract`, `signum`, `arrow`, `isNestedHyper`, `nestedDepth`, `hyperNested`, `pentNested`, `tetr`, `pent`, `hex`, `hyperPhase`, `hyperHeight`, `continuousInfo`, `rank`, `count`, `layer`, `layerUp`, `layerDown`, `getSuffix`, `suffixIndex`, `formatNested`, `toLegacyString`, `toString`, `toScientific`, `formatScientific`, `formatEngineering`, `formatComma`, `formatLimb`, `getCacheStats`, `pruneCaches`, `clearCaches`, `formatDepth`, `formatStandard`, `formatSuffix`, `formatExponent`, `formatHUD`, `format`, `formatWith`, `compileFormatter`, `setDefaultFormat`, `listFormats`, `inspect`, `debug`, `lbencodeRow`, `lbdecodeRow`, `lbencodeCompact`, `lbscore`, `lbvalidateScore`, `lbencode`, `lbpayload`, `lbvalidate`, `lbdecode`, `lbtrydecode`, `encodeMax`, `lbencodeMax`, `updateMax`, `lbpack`, `lbunpack`, `lbchunk`, `lbjoin`, `lbencodeChunks`, `lbdecodeChunks`, `lbpackChunks`, `lbunpackChunks`, `lbinfo`, `sum`, `product`, `mean`, `geometricMean`, `harmonicMean`, `batchAdd`, `batchMul`, `freeze`, `isFrozen`, `depth`, `complexity`, `memoryEstimate`, `stats`, `explain`, `lbcompare`, `validate`, `isValid`, `isInfinite`, `isExact`, `fromTable`, `assertValid`, `structuralEq`, `selfCheck`, `performanceInfo`, `rangeInfo`, `theoreticalForm`, `benchmark`, `benchmarkDetailed`, `powInt`, `mulAdd`, `mulAddInto`, `batchAddInto`, `batchMulInto`, `fromStringInto`, `fromNumberInto`, `set`, `addInto`, `addeq`, `subInto`, `subeq`, `mulInto`, `muleq`, `divInto`, `diveq`, `poweq`, `modeq`, `remeq`, `mineq`, `maxeq`, `getReleaseInfo`, `setBEAFThreshold`, `getBEAFThreshold`, `isSymbolic`, `encodeNested`, `decodeNested`, `formatBEAF`, `precision`, `context`, `tryParse`, `lbtrydecodeBounded`, `getSerializedSize`.
+Functions are grouped by purpose. Consult the source for signatures, return types and domain restrictions.
+
+| Category | Functions |
+| --- | --- |
+| Construction and conversion | `new`, `fromNumber`, `fromScientific`, `fromString`, `fromLayer`, `fromRecursiveLayer`, `fromLayerValue`, `fromRecursiveHierarchy`, `fromContinuousHierarchy`, `fromTable`, `toNumber`, `scientificParts`, `clone`, `tryParse` |
+| Arithmetic and mathematical functions | `add`, `sub`, `mul`, `div`, `pow`, `powInt`, `pow10`, `sqrt`, `cbrt`, `square`, `cube`, `root`, `nthRoot`, `abs`, `neg`, `recip`, `mod`, `rem`, `divmod`, `gcd`, `lcm`, `exp`, `exp2`, `log`, `log10`, `log2`, `ln`, `log1p`, `expm1`, `clamp`, `lerp`, `inverseLerp`, `hypot`, `logGamma`, `gammaSign`, `gamma`, `factorial`, `binomial`, `permutation`, `floor`, `ceil`, `trunc`, `round`, `fract`, `signum`, `mulAdd` |
+| Comparison and validation | `cmp`, `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `min`, `max`, `isApexNum`, `isNaN`, `isFinite`, `isZero`, `isPositive`, `isNegative`, `isInfinity`, `isInfinite`, `isApproximate`, `isReciprocal`, `isInteger`, `parity`, `isEven`, `isOdd`, `isExact`, `isValid`, `validate`, `assertValid`, `structuralEq` |
+| Hierarchy and coordinates | `arrow`, `hyper`, `tetr`, `pent`, `hex`, `hyperNested`, `pentNested`, `isNestedHyper`, `nestedDepth`, `hasHyper`, `hyperPhase`, `hyperHeight`, `continuousInfo`, `rank`, `count`, `layer`, `layerUp`, `layerDown`, `layerShift`, `layerAdd`, `iteratedLog`, `iteratedExp`, `promote`, `promoteMany`, `setCoordLimbLimit`, `getCoordLimbLimit`, `repeatedCoord`, `materializeCoord`, `getLimbCacheLimits`, `coordinateLimbs`, `totalCoordinateLimbs`, `theoreticalForm`, `rangeInfo` |
+| Formatting | `getSuffix`, `suffixIndex`, `formatNested`, `toLegacyString`, `toString`, `toScientific`, `formatScientific`, `formatEngineering`, `formatComma`, `formatLimb`, `formatDepth`, `formatStandard`, `formatSuffix`, `formatExponent`, `formatHUD`, `format`, `formatWith`, `compileFormatter`, `setDefaultFormat`, `listFormats`, `formatBEAF`, `formatLayer`, `formatHyper` |
+| Batch and mutable arithmetic | `sum`, `product`, `mean`, `geometricMean`, `harmonicMean`, `batchAdd`, `batchMul`, `batchAddInto`, `batchMulInto`, `mulAddInto`, `fromStringInto`, `fromNumberInto`, `set`, `addInto`, `addeq`, `subInto`, `subeq`, `mulInto`, `muleq`, `divInto`, `diveq`, `poweq`, `modeq`, `remeq`, `mineq`, `maxeq`, `freeze`, `isFrozen` |
+| Persistence and leaderboards | `toBuffer`, `fromBuffer`, `lbencodeRow`, `lbdecodeRow`, `lbencodeCompact`, `lbscore`, `lbvalidateScore`, `lbencode`, `lbpayload`, `lbvalidate`, `lbdecode`, `lbtrydecode`, `encodeMax`, `lbencodeMax`, `updateMax`, `lbpack`, `lbunpack`, `lbchunk`, `lbjoin`, `lbencodeChunks`, `lbdecodeChunks`, `lbpackChunks`, `lbunpackChunks`, `lbinfo`, `lbcompare`, `lbtrydecodeBounded`, `getSerializedSize`, `encodeNested`, `decodeNested` |
+| Diagnostics and configuration | `getCacheStats`, `pruneCaches`, `clearCaches`, `inspect`, `debug`, `estimatedBytes`, `depth`, `complexity`, `memoryEstimate`, `stats`, `explain`, `selfCheck`, `performanceInfo`, `benchmark`, `benchmarkDetailed`, `getReleaseInfo`, `setBEAFThreshold`, `getBEAFThreshold`, `isSymbolic`, `precision`, `context` |
+
+### Numerical namespaces
+
+| Namespace | Responsibility |
+| --- | --- |
+| BEAF | Parsing, row inspection, comparison and evaluation |
+| Exact | Exact decimal arithmetic |
+| Rational | Rational arithmetic |
+| Scientific | Exact scientific representation |
+| Adaptive | Symbolic graphs and arithmetic outcomes |
+| Adaptive.Operators | Symbolic operator programs |
+| Ordinal | Ordinal construction and arithmetic |
+| Binary | Binary serialization |
+| Compact | Compact buffer values and operations |
+| Save | Revisioned, checksummed records |
+| Fast | Optimized arithmetic paths |
+
+### BEAF row inspection
+
+```luau
+local row = assert(A.BEAF.parse("{10,10,10,10}"))
+print(A.BEAF.term(row, 1))
+local result, reason = A.BEAF.evaluateExact(row)
+print(result, reason)
+```
+
+### Ordinal-indexed symbolic expressions
+
+```luau
+local index = A.Ordinal.new("1", "0")
+local expression = A.Adaptive.fgh(index, "10")
+print(A.Adaptive.format(expression, 80))
+```
 
 ## Release status
 
