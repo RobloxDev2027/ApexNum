@@ -15,6 +15,23 @@ ApexNum combines layered and recursive binary64 numbers, hyperoperations, symbol
 
 [Module](ApexNum.luau) · [Roblox model](ApexNum-v5.5.0-rc.1.rbxmx) · [Modular model](ApexNum-v5.5.0-rc.1-Modular.rbxmx) · [API](docs/API.md) · [BEAF](docs/BEAF.md) · [Serialization](docs/Serialization.md) · [Limb limits](docs/Limits.md) · [QA report](benchmarks/results/v5.5.0-rc.1-summary.md) · [Source layout](docs/Source.md) · [Changelog](CHANGELOG.md)
 
+## Upcoming v5.7.0-rc.3 build
+
+The latest locally tested release candidate is v5.7.0-rc.3. The repository installation links below still refer to v5.5.0-rc.1 until the new source and models are uploaded.
+
+| Limit or QA workload | Recorded result |
+|---|---:|
+| Native deterministic assertions | 50,000,000 passed |
+| Expanded ApexNum probes | 211/211 |
+| Standalone extreme-limit cases | 138/140 |
+| Default coordinate policy | 1,024 limbs |
+| Dense coordinate tested | 1,000,000 limbs |
+| Compressed coordinate hard cap | 3,000,000,000,000,000 limbs |
+| Combined Layer / Rank / Count | 9,000,000,000,000,000 limbs |
+| Physical BEAF runs, nesting and caret depth | 65,536 each |
+
+The two outstanding extreme-limit failures are direct numeric arrow ranks of 2^53 and the largest finite binary64 value. Exact symbolic construction can retain these ranks without claiming full numerical evaluation. The numeric-only constructor is not a general symbolic parser; use BEAF.parse for symbolic rows. Uncapped mode removes the configurable coordinate policy, not physical or wire-format limits. Live DataStore validation remains pending.
+
 ## Overview
 
 | Engine | Purpose |
